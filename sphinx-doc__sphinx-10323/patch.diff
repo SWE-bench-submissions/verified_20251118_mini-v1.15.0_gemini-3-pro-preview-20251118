@@ -1,0 +1,71 @@
+diff --git a/sphinx/directives/code.py b/sphinx/directives/code.py
+index dc44ed314..9437fe9a5 100644
+--- a/sphinx/directives/code.py
++++ b/sphinx/directives/code.py
+@@ -224,9 +224,9 @@ class LiteralIncludeReader:
+                        self.start_filter,
+                        self.end_filter,
+                        self.lines_filter,
++                       self.dedent_filter,
+                        self.prepend_filter,
+-                       self.append_filter,
+-                       self.dedent_filter]
++                       self.append_filter]
+             lines = self.read_file(self.filename, location=location)
+             for func in filters:
+                 lines = func(lines, location=location)
+diff --git a/tests/test_directive_code.py b/tests/test_directive_code.py
+index 98a9aa899..65f07d7c1 100644
+--- a/tests/test_directive_code.py
++++ b/tests/test_directive_code.py
+@@ -599,3 +599,37 @@ Fourth line'''
+     assert codeblocks[3].astext() == text_2_indent
+     assert codeblocks[4].astext() == text_4_indent
+     assert codeblocks[5].astext() == text_0_indent
++
++def test_LiteralIncludeReader_dedent_and_prepend(literal_inc_path):
++    options = {
++        'lines': '9-10',
++        'dedent': 4,
++        'prepend': 'PREPENDED',
++        'append': 'APPENDED'
++    }
++    reader = LiteralIncludeReader(literal_inc_path, options, DUMMY_CONFIG)
++    content, lines = reader.read()
++
++    expected = (
++        "PREPENDED\n"
++        "def baz():\n"
++        "    pass\n"
++        "APPENDED\n"
++    )
++    assert content == expected
++
++def test_LiteralIncludeReader_dedent_does_not_affect_prepend(literal_inc_path):
++    options = {
++        'lines': '9-10',
++        'dedent': 4,
++        'prepend': 'XXXX',
++    }
++    reader = LiteralIncludeReader(literal_inc_path, options, DUMMY_CONFIG)
++    content, lines = reader.read()
++
++    expected = (
++        "XXXX\n"
++        "def baz():\n"
++        "    pass\n"
++    )
++    assert content == expected
+diff --git a/tox.ini b/tox.ini
+index f0afd779b..30ca90275 100644
+--- a/tox.ini
++++ b/tox.ini
+@@ -28,7 +28,7 @@ setenv =
+     PYTHONWARNINGS = all
+     PYTEST_ADDOPTS = {env:PYTEST_ADDOPTS:} --color yes
+ commands=
+-    python -X dev -m pytest --durations 25 {posargs}
++    python -X dev -m pytest -rA --durations 25 {posargs}
+ 
+ [testenv:du-latest]
+ commands =

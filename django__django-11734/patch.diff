@@ -1,0 +1,100 @@
+diff --git a/django/db/models/expressions.py b/django/db/models/expressions.py
+index 2b59dd301a..f400b6cbc4 100644
+--- a/django/db/models/expressions.py
++++ b/django/db/models/expressions.py
+@@ -553,7 +553,7 @@ class ResolvedOuterRef(F):
+     contains_aggregate = False
+ 
+     def as_sql(self, *args, **kwargs):
+-        raise ValueError(
++        print('ResolvedOuterRef.as_sql called'); raise ValueError(
+             'This queryset contains a reference to an outer query and may '
+             'only be used in a subquery.'
+         )
+@@ -849,7 +849,7 @@ class ExpressionList(Func):
+ 
+     def __init__(self, *expressions, **extra):
+         if not expressions:
+-            raise ValueError('%s requires at least one expression.' % self.__class__.__name__)
++            print('ResolvedOuterRef.as_sql called'); raise ValueError('%s requires at least one expression.' % self.__class__.__name__)
+         super().__init__(*expressions, **extra)
+ 
+     def __str__(self):
+@@ -893,7 +893,7 @@ class When(Expression):
+                 'as a condition.'
+             )
+         if isinstance(condition, Q) and not condition:
+-            raise ValueError("An empty Q() can't be used as a When() condition.")
++            print('ResolvedOuterRef.as_sql called'); raise ValueError("An empty Q() can't be used as a When() condition.")
+         super().__init__(output_field=None)
+         self.condition = condition
+         self.result = self._parse_expressions(then)[0]
+@@ -1107,12 +1107,12 @@ class OrderBy(BaseExpression):
+ 
+     def __init__(self, expression, descending=False, nulls_first=False, nulls_last=False):
+         if nulls_first and nulls_last:
+-            raise ValueError('nulls_first and nulls_last are mutually exclusive')
++            print('ResolvedOuterRef.as_sql called'); raise ValueError('nulls_first and nulls_last are mutually exclusive')
+         self.nulls_first = nulls_first
+         self.nulls_last = nulls_last
+         self.descending = descending
+         if not hasattr(expression, 'resolve_expression'):
+-            raise ValueError('expression must be an expression type')
++            print('ResolvedOuterRef.as_sql called'); raise ValueError('expression must be an expression type')
+         self.expression = expression
+ 
+     def __repr__(self):
+@@ -1206,7 +1206,7 @@ class Window(Expression):
+         self.frame = frame
+ 
+         if not getattr(expression, 'window_compatible', False):
+-            raise ValueError(
++            print('ResolvedOuterRef.as_sql called'); raise ValueError(
+                 "Expression '%s' isn't compatible with OVER clauses." %
+                 expression.__class__.__name__
+             )
+@@ -1220,7 +1220,7 @@ class Window(Expression):
+             if isinstance(self.order_by, (list, tuple)):
+                 self.order_by = ExpressionList(*self.order_by)
+             elif not isinstance(self.order_by, BaseExpression):
+-                raise ValueError(
++                print('ResolvedOuterRef.as_sql called'); raise ValueError(
+                     'order_by must be either an Expression or a sequence of '
+                     'expressions.'
+                 )
+diff --git a/django/db/models/sql/query.py b/django/db/models/sql/query.py
+index 35f3c5e1ea..7f9b621c6b 100644
+--- a/django/db/models/sql/query.py
++++ b/django/db/models/sql/query.py
+@@ -1702,7 +1702,14 @@ class Query(BaseExpression):
+         handle.
+         """
+         filter_lhs, filter_rhs = filter_expr
+-        if isinstance(filter_rhs, F):
++        if isinstance(filter_rhs, OuterRef):
++            filter_rhs_name = filter_rhs.name
++            alias = str(filter_rhs_name) + '__outer'
++            while alias in self.annotations:
++                alias += '_'
++            self.add_annotation(filter_rhs, alias)
++            filter_expr = (filter_lhs, OuterRef(alias))
++        elif isinstance(filter_rhs, F):
+             filter_expr = (filter_lhs, OuterRef(filter_rhs.name))
+         # Generate the inner query.
+         query = Query(self.model)
+diff --git a/replacement.py b/replacement.py
+new file mode 100644
+index 0000000000..bd082b6c39
+--- /dev/null
++++ b/replacement.py
+@@ -0,0 +1,10 @@
++        filter_lhs, filter_rhs = filter_expr
++        if isinstance(filter_rhs, OuterRef):
++            filter_rhs_name = filter_rhs.name
++            alias = str(filter_rhs_name) + '__outer'
++            while alias in self.annotations:
++                alias += '_'
++            self.add_annotation(filter_rhs, alias)
++            filter_expr = (filter_lhs, OuterRef(alias))
++        elif isinstance(filter_rhs, F):
++            filter_expr = (filter_lhs, OuterRef(filter_rhs.name))

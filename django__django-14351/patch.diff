@@ -1,0 +1,35 @@
+diff --git a/django/db/models/fields/related_lookups.py b/django/db/models/fields/related_lookups.py
+index d745ecd5f9..e36f134977 100644
+--- a/django/db/models/fields/related_lookups.py
++++ b/django/db/models/fields/related_lookups.py
+@@ -59,6 +59,9 @@ class RelatedIn(In):
+                 self.rhs = [target_field.get_prep_value(v) for v in self.rhs]
+         return super().get_prep_lookup()
+ 
++    def get_group_by_cols(self, alias=None):
++        return self.lhs.get_group_by_cols(alias)
++
+     def as_sql(self, compiler, connection):
+         if isinstance(self.lhs, MultiColSource):
+             # For multicolumn lookups we need to build a multicolumn where clause.
+@@ -86,8 +89,8 @@ class RelatedIn(In):
+                     AND)
+             return root_constraint.as_sql(compiler, connection)
+         else:
+-            if (not getattr(self.rhs, 'has_select_fields', True) and
+-                    not getattr(self.lhs.field.target_field, 'primary_key', False)):
++            if (not getattr(self.rhs, "has_select_fields", True) and
++                    not getattr(self.lhs.field.target_field, "primary_key", False)):
+                 self.rhs.clear_select_clause()
+                 if (getattr(self.lhs.output_field, 'primary_key', False) and
+                         self.lhs.output_field.model == self.rhs.model):
+@@ -118,6 +121,9 @@ class RelatedLookupMixin:
+ 
+         return super().get_prep_lookup()
+ 
++    def get_group_by_cols(self, alias=None):
++        return self.lhs.get_group_by_cols(alias)
++
+     def as_sql(self, compiler, connection):
+         if isinstance(self.lhs, MultiColSource):
+             assert self.rhs_is_direct_value()

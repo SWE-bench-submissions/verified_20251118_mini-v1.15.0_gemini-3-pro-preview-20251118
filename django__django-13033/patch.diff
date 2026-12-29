@@ -1,0 +1,53 @@
+diff --git a/django/db/models/sql/compiler.py b/django/db/models/sql/compiler.py
+index abbb1e37cb..edc283d94c 100644
+--- a/django/db/models/sql/compiler.py
++++ b/django/db/models/sql/compiler.py
+@@ -727,7 +727,7 @@ class SQLCompiler:
+         # If we get to this point and the field is a relation to another model,
+         # append the default ordering for that model unless it is the pk
+         # shortcut or the attribute name of the field that is specified.
+-        if field.is_relation and opts.ordering and getattr(field, 'attname', None) != name and name != 'pk':
++        if field.is_relation and opts.ordering and getattr(field, 'attname', None) != pieces[-1] and pieces[-1] != 'pk':
+             # Firstly, avoid infinite loops.
+             already_seen = already_seen or set()
+             join_tuple = tuple(getattr(self.query.alias_map[j], 'join_cols', None) for j in joins)
+diff --git a/tests/ordering/tests.py b/tests/ordering/tests.py
+index a9cc729c45..ebcdc6b082 100644
+--- a/tests/ordering/tests.py
++++ b/tests/ordering/tests.py
+@@ -480,3 +480,35 @@ class OrderingTests(TestCase):
+         ca4 = ChildArticle.objects.create(headline='h1', pub_date=datetime(2005, 7, 28))
+         articles = ChildArticle.objects.order_by('article_ptr')
+         self.assertSequenceEqual(articles, [ca4, ca2, ca1, ca3])
++
++    def test_order_by_lookup_fk_attname(self):
++        """
++        Ordering by a related foreign key's attribute name (e.g.
++        article__author_id) should not use the related model's default ordering.
++        """
++        # Author has default ordering ('-pk',).
++        a1 = Author.objects.create(name="A1")
++        a2 = Author.objects.create(name="A2")
++        
++        art1 = Article.objects.create(headline="Art 1", pub_date=datetime(2005, 7, 26), author=a1)
++        art2 = Article.objects.create(headline="Art 2", pub_date=datetime(2005, 7, 26), author=a2)
++        
++        r1 = Reference.objects.create(article=art1)
++        r2 = Reference.objects.create(article=art2)
++        
++        # Reference -> Article -> Author
++        # Article has ordering. Author has ordering.
++        
++        # order_by('article__author') should use Author's ordering (-pk).
++        # So a2 (r2) then a1 (r1).
++        self.assertSequenceEqual(
++            Reference.objects.filter(pk__in=[r1.pk, r2.pk]).order_by('article__author'),
++            [r2, r1]
++        )
++        
++        # order_by('article__author_id') should use author_id ASC.
++        # So a1 (r1) then a2 (r2).
++        self.assertSequenceEqual(
++            Reference.objects.filter(pk__in=[r1.pk, r2.pk]).order_by('article__author_id'),
++            [r1, r2]
++        )

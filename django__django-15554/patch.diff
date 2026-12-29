@@ -1,0 +1,66 @@
+diff --git a/django/db/models/sql/datastructures.py b/django/db/models/sql/datastructures.py
+index 1edf040e82..d19920a80a 100644
+--- a/django/db/models/sql/datastructures.py
++++ b/django/db/models/sql/datastructures.py
+@@ -163,7 +163,7 @@ class Join:
+ 
+     def equals(self, other):
+         # Ignore filtered_relation in equality check.
+-        return self.identity[:-1] == other.identity[:-1]
++        return self.identity == other.identity
+ 
+     def demote(self):
+         new = self.relabeled_clone({})
+diff --git a/django/db/models/sql/query.py b/django/db/models/sql/query.py
+index 54f3258eac..d1e7314c89 100644
+--- a/django/db/models/sql/query.py
++++ b/django/db/models/sql/query.py
+@@ -1011,24 +1011,18 @@ class Query(BaseExpression):
+         """
+         return len([1 for count in self.alias_refcount.values() if count])
+ 
+-    def join(self, join, reuse=None):
+-        """
+-        Return an alias for the 'join', either reusing an existing alias for
+-        that join or creating a new one. 'join' is either a base_table_class or
+-        join_class.
+-
+-        The 'reuse' parameter can be either None which means all joins are
+-        reusable, or it can be a set containing the aliases that can be reused.
+-
+-        A join is always created as LOUTER if the lhs alias is LOUTER to make
+-        sure chains like t1 LOUTER t2 INNER t3 aren't generated. All new
+-        joins are created as LOUTER if the join is nullable.
+-        """
++    def join(self, join, reuse=None, loose_reuse=None):
+         reuse_aliases = [
+             a
+             for a, j in self.alias_map.items()
+             if (reuse is None or a in reuse) and j.equals(join)
+         ]
++        if not reuse_aliases and loose_reuse is not None:
++            reuse_aliases = [
++                a
++                for a, j in self.alias_map.items()
++                if a in loose_reuse and j.identity[:-1] == join.identity[:-1]
++            ]
+         if reuse_aliases:
+             if join.table_alias in reuse_aliases:
+                 reuse_alias = join.table_alias
+@@ -1053,6 +1047,7 @@ class Query(BaseExpression):
+         self.alias_map[alias] = join
+         return alias
+ 
++
+     def join_parent_model(self, opts, model, alias, seen):
+         """
+         Make sure the given 'model' is joined in the query. If 'model' isn't
+@@ -1819,7 +1814,7 @@ class Query(BaseExpression):
+                 filtered_relation=filtered_relation,
+             )
+             reuse = can_reuse if join.m2m else None
+-            alias = self.join(connection, reuse=reuse)
++            alias = self.join(connection, reuse=reuse, loose_reuse=can_reuse)
+             joins.append(alias)
+             if filtered_relation:
+                 filtered_relation.path = joins[:]

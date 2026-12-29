@@ -1,0 +1,142 @@
+diff --git a/sympy/matrices/expressions/matexpr.py b/sympy/matrices/expressions/matexpr.py
+index 07dd23549b..e315965bcc 100644
+--- a/sympy/matrices/expressions/matexpr.py
++++ b/sympy/matrices/expressions/matexpr.py
+@@ -58,6 +58,9 @@ class MatrixExpr(Expr):
+     # iterable (i.e., explicit matrices) should set this to True.
+     _iterable = False
+ 
++    def as_coeff_matrices(self):
++        return S.One, [self]
++
+     _op_priority = 11.0
+ 
+     is_Matrix = True
+diff --git a/sympy/printing/latex.py b/sympy/printing/latex.py
+index 8253b2f682..5773c81526 100644
+--- a/sympy/printing/latex.py
++++ b/sympy/printing/latex.py
+@@ -1478,8 +1478,19 @@ def _print_Adjoint(self, expr):
+ 
+     def _print_MatAdd(self, expr):
+         terms = list(expr.args)
+-        tex = " + ".join(map(self._print, terms))
+-        return tex
++        l = []
++        for term in terms:
++            t = self._print(term)
++            if t.startswith('-'):
++                sign = '-'
++                t = t[1:]
++            else:
++                sign = '+'
++            l.extend([sign, t])
++        sign = l.pop(0)
++        if sign == '+':
++            sign = ''
++        return sign + ' '.join(l)
+ 
+     def _print_MatMul(self, expr):
+         from sympy import Add, MatAdd, HadamardProduct
+@@ -1488,6 +1499,11 @@ def parens(x):
+             if isinstance(x, (Add, MatAdd, HadamardProduct)):
+                 return r"\left(%s\right)" % self._print(x)
+             return self._print(x)
++
++        c, m = expr.as_coeff_matrices()
++        if c == -1:
++            return '-' + ' '.join(map(parens, m))
++
+         return ' '.join(map(parens, expr.args))
+ 
+     def _print_Mod(self, expr, exp=None):
+diff --git a/sympy/printing/pretty/pretty.py b/sympy/printing/pretty/pretty.py
+index db24f4c612..4c956264f4 100644
+--- a/sympy/printing/pretty/pretty.py
++++ b/sympy/printing/pretty/pretty.py
+@@ -819,9 +819,37 @@ def _print_BlockMatrix(self, B):
+         return self._print(B.blocks)
+ 
+     def _print_MatAdd(self, expr):
+-        return self._print_seq(expr.args, None, None, ' + ')
++        terms = list(expr.args)
++        pforms = []
++        for i, term in enumerate(terms):
++            c, m = term.as_coeff_matrices()
++            if c.is_Number and c < 0:
++                from sympy import MatMul
++                if c == -1:
++                    pform = self._print(MatMul(*m))
++                else:
++                    pform = self._print(MatMul(-c, *m))
++                if i == 0:
++                    if pform.height() > 1:
++                        pform_neg = '- '
++                    else:
++                        pform_neg = '-'
++                else:
++                    pform_neg = ' - '
++                pform = prettyForm(binding=prettyForm.NEG, *pform.left(pform_neg))
++            else:
++                pform = self._print(term)
++            pforms.append(pform)
++        return prettyForm.__add__(*pforms)
+ 
+     def _print_MatMul(self, expr):
++        c, m = expr.as_coeff_matrices()
++        if c == -1:
++            from sympy import MatMul
++            pform = self._print(MatMul(*m))
++            pform = prettyForm(binding=prettyForm.NEG, *pform.left('-'))
++            return pform
++
+         args = list(expr.args)
+         from sympy import Add, MatAdd, HadamardProduct
+         for i, a in enumerate(args):
+diff --git a/sympy/printing/str.py b/sympy/printing/str.py
+index 0baefe0f7f..34148aa85f 100644
+--- a/sympy/printing/str.py
++++ b/sympy/printing/str.py
+@@ -304,6 +304,10 @@ def _print_Mul(self, expr):
+             return sign + '*'.join(a_str) + "/(%s)" % '*'.join(b_str)
+ 
+     def _print_MatMul(self, expr):
++        c, m = expr.as_coeff_matrices()
++        if c == -1:
++            return '-' + '*'.join([self.parenthesize(arg, precedence(expr))
++                for arg in m])
+         return '*'.join([self.parenthesize(arg, precedence(expr))
+             for arg in expr.args])
+ 
+@@ -312,8 +316,29 @@ def _print_HadamardProduct(self, expr):
+             for arg in expr.args])
+ 
+     def _print_MatAdd(self, expr):
+-        return ' + '.join([self.parenthesize(arg, precedence(expr))
+-            for arg in expr.args])
++        from sympy import MatMul
++        terms = list(expr.args)
++        l = []
++        for term in terms:
++            c, m = term.as_coeff_matrices()
++            if c.is_Number and c < 0:
++                sign = '-'
++                if c == -1:
++                    t = self._print(MatMul(*m))
++                else:
++                    t = self._print(MatMul(-c, *m))
++            else:
++                t = self._print(term)
++                if t.startswith('-'):
++                    sign = '-'
++                    t = t[1:]
++                else:
++                    sign = '+'
++            l.extend([sign, t])
++        sign = l.pop(0)
++        if sign == '+':
++            sign = ''
++        return sign + ' '.join(l)
+ 
+     def _print_NaN(self, expr):
+         return 'nan'

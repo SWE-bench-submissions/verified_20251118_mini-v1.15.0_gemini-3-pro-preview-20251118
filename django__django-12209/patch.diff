@@ -1,0 +1,40 @@
+diff --git a/django/db/models/base.py b/django/db/models/base.py
+index e3b14a41a0..deee50aa87 100644
+--- a/django/db/models/base.py
++++ b/django/db/models/base.py
+@@ -462,6 +462,8 @@ class Model(metaclass=ModelBase):
+                             val = kwargs.pop(field.attname)
+                         except KeyError:
+                             val = field.get_default()
++                            if field.primary_key:
++                                self._state.pk_default_value = val
+                 else:
+                     try:
+                         val = kwargs.pop(field.attname)
+@@ -471,8 +473,12 @@ class Model(metaclass=ModelBase):
+                         # get_default() to be evaluated, and then not used.
+                         # Refs #12057.
+                         val = field.get_default()
++                        if field.primary_key:
++                            self._state.pk_default_value = val
+             else:
+                 val = field.get_default()
++                if field.primary_key:
++                    self._state.pk_default_value = val
+ 
+             if is_related_object:
+                 # If we are passed a related instance, set it using the
+@@ -849,10 +855,11 @@ class Model(metaclass=ModelBase):
+         updated = False
+         # Skip an UPDATE when adding an instance and primary key has a default.
+         if (
+-            not force_insert and
++            not force_insert and not force_update and
+             self._state.adding and
+             self._meta.pk.default and
+-            self._meta.pk.default is not NOT_PROVIDED
++            self._meta.pk.default is not NOT_PROVIDED and
++            getattr(self._state, 'pk_default_value', None) == pk_val
+         ):
+             force_insert = True
+         # If possible, try an UPDATE. If that doesn't update anything, do an INSERT.

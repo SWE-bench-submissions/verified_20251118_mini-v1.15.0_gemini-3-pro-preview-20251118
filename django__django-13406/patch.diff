@@ -1,0 +1,13 @@
+diff --git a/django/db/models/query.py b/django/db/models/query.py
+index b48d0df9c0..fed57357c9 100644
+--- a/django/db/models/query.py
++++ b/django/db/models/query.py
+@@ -210,6 +210,8 @@ class QuerySet:
+ 
+     @query.setter
+     def query(self, value):
++        if value.values_select and self._iterable_class is ModelIterable:
++            self._iterable_class = ValuesIterable
+         self._query = value
+ 
+     def as_manager(cls):

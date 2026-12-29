@@ -1,0 +1,20 @@
+diff --git a/django/utils/autoreload.py b/django/utils/autoreload.py
+index b8efb9f881..99f341ef88 100644
+--- a/django/utils/autoreload.py
++++ b/django/utils/autoreload.py
+@@ -221,6 +221,15 @@ def get_child_arguments():
+     py_script = Path(sys.argv[0])
+ 
+     args = [sys.executable] + ['-W%s' % o for o in sys.warnoptions]
++    import __main__
++    spec = getattr(__main__, "__spec__", None)
++    if spec is not None and spec.parent:
++        name = spec.name
++        if name.endswith(".__main__"):
++            name = name[:-9]
++        args += ["-m", name]
++        args += sys.argv[1:]
++        return args
+     if py_script == django_main_path:
+         # The server was started with `python -m django runserver`.
+         args += ['-m', 'django']

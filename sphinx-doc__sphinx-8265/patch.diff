@@ -1,0 +1,52 @@
+diff --git a/sphinx/pycode/ast.py b/sphinx/pycode/ast.py
+index 9bafff11c..ab0439121 100644
+--- a/sphinx/pycode/ast.py
++++ b/sphinx/pycode/ast.py
+@@ -151,8 +151,9 @@ class _UnparseVisitor(ast.NodeVisitor):
+         return "{" + ", ".join(items) + "}"
+ 
+     def visit_Index(self, node: ast.Index) -> str:
++        if isinstance(node.value, ast.Tuple):
++            return ", ".join(self.visit(e) for e in node.value.elts)
+         return self.visit(node.value)
+-
+     def visit_Lambda(self, node: ast.Lambda) -> str:
+         return "lambda %s: ..." % self.visit(node.args)
+ 
+@@ -166,17 +167,20 @@ class _UnparseVisitor(ast.NodeVisitor):
+         return "{" + ", ".join(self.visit(e) for e in node.elts) + "}"
+ 
+     def visit_Subscript(self, node: ast.Subscript) -> str:
++        if isinstance(node.slice, ast.Tuple):
++            return "%s[%s]" % (self.visit(node.value), ", ".join(self.visit(e) for e in node.slice.elts))
+         return "%s[%s]" % (self.visit(node.value), self.visit(node.slice))
+-
+     def visit_UnaryOp(self, node: ast.UnaryOp) -> str:
+         return "%s %s" % (self.visit(node.op), self.visit(node.operand))
+ 
+     def visit_Tuple(self, node: ast.Tuple) -> str:
+         if node.elts:
+-            return ", ".join(self.visit(e) for e in node.elts)
++            res = ", ".join(self.visit(e) for e in node.elts)
++            if len(node.elts) == 1:
++                res += ","
++            return "(" + res + ")"
+         else:
+             return "()"
+-
+     if sys.version_info >= (3, 6):
+         def visit_Constant(self, node: ast.Constant) -> str:
+             if node.value is Ellipsis:
+diff --git a/tests/test_pycode_ast.py b/tests/test_pycode_ast.py
+index 9b12d24d5..32a784b74 100644
+--- a/tests/test_pycode_ast.py
++++ b/tests/test_pycode_ast.py
+@@ -53,7 +53,7 @@ from sphinx.pycode import ast
+     ("+ a", "+ a"),                             # UAdd
+     ("- 1", "- 1"),                             # UnaryOp
+     ("- a", "- a"),                             # USub
+-    ("(1, 2, 3)", "1, 2, 3"),                   # Tuple
++    ("(1, 2, 3)", "(1, 2, 3)"),                   # Tuple
+     ("()", "()"),                               # Tuple (empty)
+ ])
+ def test_unparse(source, expected):

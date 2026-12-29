@@ -1,0 +1,56 @@
+diff --git a/astropy/utils/introspection.py b/astropy/utils/introspection.py
+index 3e784f9fc3..af9f0b6d10 100644
+--- a/astropy/utils/introspection.py
++++ b/astropy/utils/introspection.py
+@@ -88,6 +88,33 @@ def resolve_name(name, *additional_parts):
+     return ret
+ 
+ 
++
++def _loose_version_compare(v1, v2):
++    for p1, p2 in zip(v1.version, v2.version):
++        if p1 == p2:
++            continue
++        try:
++            if p1 < p2:
++                return -1
++            elif p1 > p2:
++                return 1
++        except TypeError:
++            # This happens when comparing int and str.
++            # We assume int > str (e.g. 1.0 > 1.0dev)
++            if isinstance(p1, int) and isinstance(p2, str):
++                return 1
++            elif isinstance(p1, str) and isinstance(p2, int):
++                return -1
++
++    if len(v1.version) == len(v2.version):
++        return 0
++
++    if len(v1.version) < len(v2.version):
++        return -1
++    else:
++        return 1
++
++
+ def minversion(module, version, inclusive=True, version_path='__version__'):
+     """
+     Returns `True` if the specified Python module satisfies a minimum version
+@@ -140,9 +167,15 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
+         have_version = resolve_name(module.__name__, version_path)
+ 
+     if inclusive:
+-        return LooseVersion(have_version) >= LooseVersion(version)
++        try:
++            return LooseVersion(have_version) >= LooseVersion(version)
++        except TypeError:
++            return _loose_version_compare(LooseVersion(have_version), LooseVersion(version)) >= 0
+     else:
+-        return LooseVersion(have_version) > LooseVersion(version)
++        try:
++            return LooseVersion(have_version) > LooseVersion(version)
++        except TypeError:
++            return _loose_version_compare(LooseVersion(have_version), LooseVersion(version)) > 0
+ 
+ 
+ def find_current_module(depth=1, finddiff=False):

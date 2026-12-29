@@ -1,0 +1,61 @@
+diff --git a/astropy/wcs/wcsapi/wrappers/sliced_wcs.py b/astropy/wcs/wcsapi/wrappers/sliced_wcs.py
+index d7605b078c..f410626449 100644
+--- a/astropy/wcs/wcsapi/wrappers/sliced_wcs.py
++++ b/astropy/wcs/wcsapi/wrappers/sliced_wcs.py
+@@ -146,8 +146,13 @@ class SlicedLowLevelWCS(BaseWCSWrapper):
+                                        for ip in range(self._wcs.pixel_n_dim)])[0]
+ 
+         # axis_correlation_matrix[world, pixel]
+-        self._world_keep = np.nonzero(
+-            self._wcs.axis_correlation_matrix[:, self._pixel_keep].any(axis=1))[0]
++        if self._wcs.axis_correlation_matrix is None:
++            # If the correlation matrix is missing, we assume that all world
++            # dimensions are kept.
++            self._world_keep = np.arange(self._wcs.world_n_dim)
++        else:
++            self._world_keep = np.nonzero(
++                self._wcs.axis_correlation_matrix[:, self._pixel_keep].any(axis=1))[0]
+ 
+         if len(self._pixel_keep) == 0 or len(self._world_keep) == 0:
+             raise ValueError("Cannot slice WCS: the resulting WCS should have "
+@@ -169,6 +174,9 @@ class SlicedLowLevelWCS(BaseWCSWrapper):
+             if "world_axis_object_classes" not in dropped_info:
+                 dropped_info["world_axis_object_classes"] = dict()
+ 
++            if "world_axis_object_components" not in dropped_info:
++                dropped_info["world_axis_object_components"] = []
++
+             wao_classes = self._wcs.world_axis_object_classes
+             wao_components = self._wcs.world_axis_object_components
+ 
+@@ -244,6 +252,10 @@ class SlicedLowLevelWCS(BaseWCSWrapper):
+ 
+     def world_to_pixel_values(self, *world_arrays):
+         world_arrays = tuple(map(np.asanyarray, world_arrays))
++
++        if len(self._world_keep) < self._wcs.world_n_dim:
++            world_arrays_ref = self._pixel_to_world_values_all(*[0] * self.pixel_n_dim)
++
+         world_arrays_new = []
+         iworld_curr = -1
+         for iworld in range(self._wcs.world_n_dim):
+@@ -251,7 +263,7 @@ class SlicedLowLevelWCS(BaseWCSWrapper):
+                 iworld_curr += 1
+                 world_arrays_new.append(world_arrays[iworld_curr])
+             else:
+-                world_arrays_new.append(1.)
++                world_arrays_new.append(world_arrays_ref[iworld])
+ 
+         world_arrays_new = np.broadcast_arrays(*world_arrays_new)
+         pixel_arrays = list(self._wcs.world_to_pixel_values(*world_arrays_new))
+diff --git a/pyproject.toml b/pyproject.toml
+index 7a3b85fc92..83f08ed124 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -1,5 +1,5 @@
+ [build-system]
+-requires = ["setuptools",
++requires = ["setuptools==68.0.0",
+             "setuptools_scm>=6.2",
+             "wheel",
+             "cython==0.29.30",

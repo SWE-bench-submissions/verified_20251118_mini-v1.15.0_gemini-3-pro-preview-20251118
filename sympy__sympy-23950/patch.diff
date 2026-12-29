@@ -1,0 +1,14 @@
+diff --git a/sympy/sets/contains.py b/sympy/sets/contains.py
+index b2d4268d12..fd4f4cf629 100644
+--- a/sympy/sets/contains.py
++++ b/sympy/sets/contains.py
+@@ -45,4 +45,9 @@ def binary_symbols(self):
+             isinstance(i, (Eq, Ne))])
+ 
+     def as_set(self):
++        from sympy.sets.sets import FiniteSet
++        if self.args[0].is_Symbol and self.args[0] not in self.args[1].free_symbols:
++            if isinstance(self.args[1], FiniteSet):
++                raise NotImplementedError()
++            return self.args[1]
+         raise NotImplementedError()

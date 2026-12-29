@@ -1,0 +1,60 @@
+diff --git a/django/db/models/aggregates.py b/django/db/models/aggregates.py
+index 8c4eae7906..bc31b48d8d 100644
+--- a/django/db/models/aggregates.py
++++ b/django/db/models/aggregates.py
+@@ -65,7 +65,9 @@ class Aggregate(Func):
+         if hasattr(default, 'resolve_expression'):
+             default = default.resolve_expression(query, allow_joins, reuse, summarize)
+         c.default = None  # Reset the default argument before wrapping.
+-        return Coalesce(c, default, output_field=c._output_field_or_none)
++        coalesce = Coalesce(c, default, output_field=c._output_field_or_none)
++        coalesce.is_summary = c.is_summary
++        return coalesce
+ 
+     @property
+     def default_alias(self):
+diff --git a/tests/aggregation/tests.py b/tests/aggregation/tests.py
+index 87ae945a7e..a5d8b2c1e0 100644
+--- a/tests/aggregation/tests.py
++++ b/tests/aggregation/tests.py
+@@ -1643,3 +1643,40 @@ class AggregateTestCase(TestCase):
+             exists=Exists(Author.objects.extra(where=['1=0'])),
+         )
+         self.assertEqual(len(qs), 6)
++
++    def test_aggregate_with_default_after_annotate(self):
++        # Regression test for #33476.
++        # aggregate() with 'default' after annotate() should not crash.
++        # Create new books that won't interfere with existing data (although existing data shouldn't matter if we filter)
++        # But to be safe and simple, I'll just use the existing data and filter for something that matches nothing, 
++        # then create my own data, or just use existing data.
++        
++        # Using existing data:
++        # We have books.
++        # Book.objects.annotate(idx=F("id")).aggregate(Sum("pages", default=0))
++        
++        # This should work on existing data.
++        result = Book.objects.annotate(idx=F("id")).aggregate(Sum("pages", default=0))
++        # We don't strictly need to check the value, just that it doesn't crash.
++        # But checking the value is good.
++        # Total pages from setUpTestData: 447 + 528 + 300 + 450 = 1725.
++        # Plus other books?
++        # Let's check how many books are there.
++        # There are 6 books created in setUpTestData (b1..b4, plus maybe others?)
++        # b1..b4 are assigned to cls.b1..b4.
++        # Let's look at setUpTestData again.
++        
++        # cls.b1..b4 are created.
++        # b5, b6?
++        # cls.b5 = Book.objects.create(...)
++        # cls.b6 = Book.objects.create(...)
++        
++        # I'll just calculate the expected sum dynamically in the test.
++        expected_sum = Book.objects.aggregate(Sum("pages"))["pages__sum"]
++        
++        result = Book.objects.annotate(idx=F("id")).aggregate(Sum("pages", default=0))
++        self.assertEqual(result['pages__sum'], expected_sum)
++        
++        # Test with empty queryset
++        result = Book.objects.filter(id__in=[]).annotate(idx=F("id")).aggregate(Sum("pages", default=0))
++        self.assertEqual(result, {'pages__sum': 0})

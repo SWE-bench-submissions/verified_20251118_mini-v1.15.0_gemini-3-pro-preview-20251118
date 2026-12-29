@@ -1,0 +1,122 @@
+diff --git a/sympy/polys/factortools.py b/sympy/polys/factortools.py
+index c6a5f9f063..2fe27c3a56 100644
+--- a/sympy/polys/factortools.py
++++ b/sympy/polys/factortools.py
+@@ -17,7 +17,7 @@
+     dup_degree, dmp_degree,
+     dmp_degree_in, dmp_degree_list,
+     dmp_from_dict,
+-    dmp_zero_p,
++    dmp_zero_p, dmp_one_p,
+     dmp_one,
+     dmp_nest, dmp_raise,
+     dup_strip,
+@@ -1146,23 +1146,39 @@ def dmp_ext_factor(f, u, K):
+     if all(d <= 0 for d in dmp_degree_list(f, u)):
+         return lc, []
+ 
++    cont, f = dmp_primitive(f, u, K)
++
++    factors = []
++
++    if not dmp_one_p(cont, u - 1, K):
++        _, cont_factors = dmp_ext_factor(cont, u - 1, K)
++
++        for cf, k in cont_factors:
++            factors.append((dmp_nest(cf, 1, K), k))
++
++    if dmp_one_p(f, u, K):
++        return lc, factors
++
+     f, F = dmp_sqf_part(f, u, K), f
+     s, g, r = dmp_sqf_norm(f, u, K)
+ 
+-    factors = dmp_factor_list_include(r, u, K.dom)
++    factors_norm = dmp_factor_list_include(r, u, K.dom)
+ 
+-    if len(factors) == 1:
+-        factors = [f]
++    if len(factors_norm) == 1:
++        factors_prim = [f]
+     else:
+         H = dmp_raise([K.one, s*K.unit], u, 0, K)
+ 
+-        for i, (factor, _) in enumerate(factors):
++        for i, (factor, _) in enumerate(factors_norm):
+             h = dmp_convert(factor, u, K.dom, K)
+             h, _, g = dmp_inner_gcd(h, g, u, K)
+             h = dmp_compose(h, H, u, K)
+-            factors[i] = h
++            factors_norm[i] = h
+ 
+-    return lc, dmp_trial_division(F, factors, u, K)
++        factors_prim = factors_norm
++
++    factors.extend(dmp_trial_division(F, factors_prim, u, K))
++    return lc, factors
+ 
+ 
+ def dup_gf_factor(f, K):
+diff --git a/sympy/polys/sqfreetools.py b/sympy/polys/sqfreetools.py
+index 1783a7744a..ab13b34c19 100644
+--- a/sympy/polys/sqfreetools.py
++++ b/sympy/polys/sqfreetools.py
+@@ -5,16 +5,16 @@
+ from sympy.polys.densearith import (
+     dup_neg, dmp_neg,
+     dup_sub, dmp_sub,
+-    dup_mul,
++    dup_mul, dmp_mul,
+     dup_quo, dmp_quo,
+     dup_mul_ground, dmp_mul_ground)
+ from sympy.polys.densebasic import (
+     dup_strip,
+     dup_LC, dmp_ground_LC,
+-    dmp_zero_p,
++    dmp_zero_p, dmp_one_p,
+     dmp_ground,
+     dup_degree, dmp_degree,
+-    dmp_raise, dmp_inject,
++    dmp_raise, dmp_nest, dmp_inject,
+     dup_convert)
+ from sympy.polys.densetools import (
+     dup_diff, dmp_diff,
+@@ -23,7 +23,7 @@
+     dup_primitive, dmp_ground_primitive)
+ from sympy.polys.euclidtools import (
+     dup_inner_gcd, dmp_inner_gcd,
+-    dup_gcd, dmp_gcd,
++    dup_gcd, dmp_gcd, dmp_primitive,
+     dmp_resultant)
+ from sympy.polys.galoistools import (
+     gf_sqf_list, gf_sqf_part)
+@@ -249,16 +249,23 @@ def dmp_sqf_part(f, u, K):
+     if dmp_zero_p(f, u):
+         return f
+ 
+-    if K.is_negative(dmp_ground_LC(f, u, K)):
+-        f = dmp_neg(f, u, K)
++    cont, prim = dmp_primitive(f, u, K)
+ 
+-    gcd = dmp_gcd(f, dmp_diff(f, 1, u, K), u, K)
+-    sqf = dmp_quo(f, gcd, u, K)
++    if K.is_negative(dmp_ground_LC(prim, u, K)):
++        prim = dmp_neg(prim, u, K)
++
++    gcd = dmp_gcd(prim, dmp_diff(prim, 1, u, K), u, K)
++    sqf = dmp_quo(prim, gcd, u, K)
+ 
+     if K.is_Field:
+-        return dmp_ground_monic(sqf, u, K)
++        sqf = dmp_ground_monic(sqf, u, K)
+     else:
+-        return dmp_ground_primitive(sqf, u, K)[1]
++        sqf = dmp_ground_primitive(sqf, u, K)[1]
++
++    if dmp_one_p(cont, u - 1, K):
++        return sqf
++
++    return dmp_mul(dmp_nest(dmp_sqf_part(cont, u - 1, K), 1, K), sqf, u, K)
+ 
+ 
+ def dup_gf_sqf_list(f, K, all=False):

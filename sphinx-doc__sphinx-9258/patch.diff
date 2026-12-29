@@ -1,0 +1,228 @@
+diff --git a/parse_annotation.py b/parse_annotation.py
+new file mode 100644
+index 000000000..eb98a9ec6
+--- /dev/null
++++ b/parse_annotation.py
+@@ -0,0 +1,71 @@
++    """Parse type annotation."""
++    def unparse(node: ast.AST) -> List[Node]:
++        if isinstance(node, ast.Attribute):
++            return [nodes.Text("%s.%s" % (unparse(node.value)[0], node.attr))]
++        elif isinstance(node, ast.BinOp):
++            result: List[Node] = unparse(node.left)
++            result.extend(unparse(node.op))
++            result.extend(unparse(node.right))
++            return result
++        elif isinstance(node, ast.BitOr):
++            return [nodes.Text(' '), addnodes.desc_sig_punctuation('', '|'), nodes.Text(' ')]
++        elif isinstance(node, ast.Constant):  # type: ignore
++            if node.value is Ellipsis:
++                return [addnodes.desc_sig_punctuation('', "...")]
++            else:
++                return [nodes.Text(node.value)]
++        elif isinstance(node, ast.Expr):
++            return unparse(node.value)
++        elif isinstance(node, ast.Index):
++            return unparse(node.value)
++        elif isinstance(node, ast.List):
++            result = [addnodes.desc_sig_punctuation('', '[')]
++            for elem in node.elts:
++                result.extend(unparse(elem))
++                result.append(addnodes.desc_sig_punctuation('', ', '))
++            result.pop()
++            result.append(addnodes.desc_sig_punctuation('', ']'))
++            return result
++        elif isinstance(node, ast.Module):
++            return sum((unparse(e) for e in node.body), [])
++        elif isinstance(node, ast.Name):
++            return [nodes.Text(node.id)]
++        elif isinstance(node, ast.Subscript):
++            result = unparse(node.value)
++            result.append(addnodes.desc_sig_punctuation('', '['))
++            result.extend(unparse(node.slice))
++            result.append(addnodes.desc_sig_punctuation('', ']'))
++            return result
++        elif isinstance(node, ast.Tuple):
++            if node.elts:
++                result = []
++                for elem in node.elts:
++                    result.extend(unparse(elem))
++                    result.append(addnodes.desc_sig_punctuation('', ', '))
++                result.pop()
++            else:
++                result = [addnodes.desc_sig_punctuation('', '('),
++                          addnodes.desc_sig_punctuation('', ')')]
++
++            return result
++        else:
++            if sys.version_info < (3, 8):
++                if isinstance(node, ast.Ellipsis):
++                    return [addnodes.desc_sig_punctuation('', "...")]
++                elif isinstance(node, ast.NameConstant):
++                    return [nodes.Text(node.value)]
++
++            raise SyntaxError  # unsupported syntax
++
++    if env is None:
++        warnings.warn("The env parameter for _parse_annotation becomes required now.",
++                      RemovedInSphinx50Warning, stacklevel=2)
++
++    try:
++        tree = ast_parse(annotation)
++        result = unparse(tree)
++        for i, node in enumerate(result):
++            if isinstance(node, nodes.Text) and node.strip():
++                result[i] = type_to_xref(str(node), env)
++        return result
++    except SyntaxError:
+diff --git a/setup.py b/setup.py
+index 2538952e3..94e1d8b32 100644
+--- a/setup.py
++++ b/setup.py
+@@ -15,22 +15,22 @@ if sys.version_info < (3, 6):
+     sys.exit(1)
+ 
+ install_requires = [
+-    'sphinxcontrib-applehelp',
+-    'sphinxcontrib-devhelp',
++    'sphinxcontrib-applehelp<=1.0.7',
++    'sphinxcontrib-devhelp<=1.0.5',
+     'sphinxcontrib-jsmath',
+-    'sphinxcontrib-htmlhelp',
+-    'sphinxcontrib-serializinghtml',
+-    'sphinxcontrib-qthelp',
+-    'Jinja2>=2.3',
++    'sphinxcontrib-htmlhelp<=2.0.4',
++    'sphinxcontrib-serializinghtml<=1.1.9',
++    'sphinxcontrib-qthelp<=1.0.6',
++    'Jinja2<3.0',
+     'Pygments>=2.0',
+     'docutils>=0.14,<0.18',
+     'snowballstemmer>=1.1',
+     'babel>=1.3',
+-    'alabaster>=0.7,<0.8',
++    'alabaster>=0.7,<0.7.12',
+     'imagesize',
+     'requests>=2.5.0',
+     'setuptools',
+-    'packaging',
++    'packaging', 'markupsafe<=2.0.1',
+ ]
+ 
+ extras_require = {
+diff --git a/sphinx/domains/python.py b/sphinx/domains/python.py
+index 7d39d80ed..a529e1b4b 100644
+--- a/sphinx/domains/python.py
++++ b/sphinx/domains/python.py
+@@ -118,6 +118,24 @@ def _parse_annotation(annotation: str, env: BuildEnvironment = None) -> List[Nod
+             return result
+         elif isinstance(node, ast.BitOr):
+             return [nodes.Text(' '), addnodes.desc_sig_punctuation('', '|'), nodes.Text(' ')]
++        elif isinstance(node, ast.Call):
++            result = unparse(node.func)
++            result.append(addnodes.desc_sig_punctuation('', '('))
++            for i, arg in enumerate(node.args):
++                result.extend(unparse(arg))
++                if i < len(node.args) - 1:
++                    result.append(addnodes.desc_sig_punctuation('', ', '))
++            result.append(addnodes.desc_sig_punctuation('', ')'))
++            return result
++        elif isinstance(node, ast.Call):
++            result = unparse(node.func)
++            result.append(addnodes.desc_sig_punctuation('', '('))
++            for i, arg in enumerate(node.args):
++                result.extend(unparse(arg))
++                if i < len(node.args) - 1:
++                    result.append(addnodes.desc_sig_punctuation('', ', '))
++            result.append(addnodes.desc_sig_punctuation('', ')'))
++            return result
+         elif isinstance(node, ast.Constant):  # type: ignore
+             if node.value is Ellipsis:
+                 return [addnodes.desc_sig_punctuation('', "...")]
+@@ -349,6 +367,38 @@ class PyTypedField(PyXrefMixin, TypedField):
+ 
+         return super().make_xref(rolename, domain, target, innernode, contnode, env)
+ 
++    def make_xrefs(self, rolename: str, domain: str, target: str,
++                   innernode: Type[TextlikeNode] = nodes.emphasis,
++                   contnode: Node = None, env: BuildEnvironment = None) -> List[Node]:
++        if not rolename:
++            return [contnode or innernode(target, target)]
++
++        del contnode
++        result = _parse_annotation(target, env)
++        for node in result:
++            if isinstance(node, addnodes.pending_xref):
++                node['refspecific'] = True
++                if env:
++                    node['py:module'] = env.ref_context.get('py:module')
++                    node['py:class'] = env.ref_context.get('py:class')
++
++                reftarget = node['reftarget']
++                if reftarget.startswith(('.', '~')):
++                    prefix, node['reftarget'] = reftarget[0], reftarget[1:]
++                    if prefix == '.':
++                        text = node['reftarget'][1:]
++                    elif prefix == '~':
++                        text = node['reftarget'].split('.')[-1]
++
++                    for text_node in node.traverse(nodes.Text):
++                        text_node.parent.replace(text_node, nodes.Text(text))
++
++                if innernode is not nodes.Text:
++                    children = node.children
++                    node.children = []
++                    node += innernode('', '', *children)
++
++        return result
+ 
+ class PyObject(ObjectDescription[Tuple[str, str]]):
+     """
+diff --git a/tests/test_domain_py.py b/tests/test_domain_py.py
+index 2614c8ff6..d9d13a0c9 100644
+--- a/tests/test_domain_py.py
++++ b/tests/test_domain_py.py
+@@ -970,11 +970,11 @@ def test_info_field_list(app):
+                 ([addnodes.literal_strong, "items"],
+                  " (",
+                  [pending_xref, addnodes.literal_emphasis, "Tuple"],
+-                 [addnodes.literal_emphasis, "["],
++                 [addnodes.desc_sig_punctuation, "["],
+                  [pending_xref, addnodes.literal_emphasis, "str"],
+-                 [addnodes.literal_emphasis, ", "],
+-                 [addnodes.literal_emphasis, "..."],
+-                 [addnodes.literal_emphasis, "]"],
++                 [addnodes.desc_sig_punctuation, ", "],
++                 [addnodes.desc_sig_punctuation, "..."],
++                 [addnodes.desc_sig_punctuation, "]"],
+                  ")",
+                  " -- ",
+                  "blah blah"))
+@@ -990,11 +990,11 @@ def test_info_field_list(app):
+                 ([addnodes.literal_strong, "params"],
+                  " (",
+                  [pending_xref, addnodes.literal_emphasis, "Dict"],
+-                 [addnodes.literal_emphasis, "["],
++                 [addnodes.desc_sig_punctuation, "["],
+                  [pending_xref, addnodes.literal_emphasis, "str"],
+-                 [addnodes.literal_emphasis, ", "],
++                 [addnodes.desc_sig_punctuation, ", "],
+                  [pending_xref, addnodes.literal_emphasis, "str"],
+-                 [addnodes.literal_emphasis, "]"],
++                 [addnodes.desc_sig_punctuation, "]"],
+                  ")",
+                  " -- ",
+                  "blah blah"))
+diff --git a/tox.ini b/tox.ini
+index a363e187f..3b8bc12d0 100644
+--- a/tox.ini
++++ b/tox.ini
+@@ -27,7 +27,7 @@ setenv =
+     PYTHONWARNINGS = all,ignore::ImportWarning:importlib._bootstrap_external,ignore::DeprecationWarning:site,ignore::DeprecationWarning:distutils,ignore::DeprecationWarning:pip._vendor.packaging.version
+     PYTEST_ADDOPTS = {env:PYTEST_ADDOPTS:} --color yes
+ commands=
+-    python -X dev -m pytest --durations 25 {posargs}
++    python -X dev -m pytest -rA --durations 25 {posargs}
+ 
+ [testenv:flake8]
+ basepython = python3

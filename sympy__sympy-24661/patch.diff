@@ -1,0 +1,82 @@
+diff --git a/sympy/parsing/sympy_parser.py b/sympy/parsing/sympy_parser.py
+index 52711d1324..0c4629b145 100644
+--- a/sympy/parsing/sympy_parser.py
++++ b/sympy/parsing/sympy_parser.py
+@@ -1110,6 +1110,15 @@ class EvaluateFalseTransformer(ast.NodeTransformer):
+         ast.BitAnd: 'And',
+         ast.BitXor: 'Not',
+     }
++    relationals = {
++        ast.Lt: 'Lt',
++        ast.Gt: 'Gt',
++        ast.LtE: 'Le',
++        ast.GtE: 'Ge',
++        ast.Eq: 'Eq',
++        ast.NotEq: 'Ne',
++    }
++
+     functions = (
+         'Abs', 'im', 're', 'sign', 'arg', 'conjugate',
+         'acos', 'acot', 'acsc', 'asec', 'asin', 'atan',
+@@ -1134,6 +1143,39 @@ def flatten(self, args, func):
+                 result.append(arg)
+         return result
+ 
++    def visit_Compare(self, node):
++        if node.ops[0].__class__ in self.relationals:
++            left = self.visit(node.left)
++            right = self.visit(node.comparators[0])
++            sympy_class = self.relationals[node.ops[0].__class__]
++
++            new_node = ast.Call(
++                func=ast.Name(id=sympy_class, ctx=ast.Load()),
++                args=[left, right],
++                keywords=[ast.keyword(arg='evaluate', value=ast.NameConstant(value=False, ctx=ast.Load()))],
++                starargs=None,
++                kwargs=None
++            )
++
++            if len(node.ops) > 1:
++                left = self.visit(node.comparators[0])
++                rest = ast.Compare(
++                    left=left,
++                    ops=node.ops[1:],
++                    comparators=node.comparators[1:]
++                )
++                rest = self.visit(rest)
++                return ast.Call(
++                    func=ast.Name(id='And', ctx=ast.Load()),
++                    args=[new_node, rest],
++                    keywords=[ast.keyword(arg='evaluate', value=ast.NameConstant(value=False, ctx=ast.Load()))],
++                    starargs=None,
++                    kwargs=None
++                )
++
++            return new_node
++        return node
++
+     def visit_BinOp(self, node):
+         if node.op.__class__ in self.operators:
+             sympy_class = self.operators[node.op.__class__]
+diff --git a/sympy/parsing/tests/test_sympy_parser.py b/sympy/parsing/tests/test_sympy_parser.py
+index 7c43e1fce3..e04a596005 100644
+--- a/sympy/parsing/tests/test_sympy_parser.py
++++ b/sympy/parsing/tests/test_sympy_parser.py
+@@ -359,3 +359,17 @@ def test_issue_22822():
+     raises(ValueError, lambda: parse_expr('x', {'': 1}))
+     data = {'some_parameter': None}
+     assert parse_expr('some_parameter is None', data) is True
++
++def test_issue_22305():
++    from sympy import Lt, Gt, Le, Ge, Eq, Ne
++    assert parse_expr('1 < 2', evaluate=False) == Lt(1, 2, evaluate=False)
++    assert parse_expr('1 > 2', evaluate=False) == Gt(1, 2, evaluate=False)
++    assert parse_expr('1 <= 2', evaluate=False) == Le(1, 2, evaluate=False)
++    assert parse_expr('1 >= 2', evaluate=False) == Ge(1, 2, evaluate=False)
++    assert parse_expr('1 == 2', evaluate=False) == Eq(1, 2, evaluate=False)
++    assert parse_expr('1 != 2', evaluate=False) == Ne(1, 2, evaluate=False)
++    
++    res = parse_expr('1 < 2 < 3', evaluate=False)
++    assert isinstance(res, And)
++    assert res.args[0] == Lt(1, 2, evaluate=False)
++    assert res.args[1] == Lt(2, 3, evaluate=False)

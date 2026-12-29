@@ -1,0 +1,131 @@
+diff --git a/sklearn/decomposition/dict_learning.py b/sklearn/decomposition/dict_learning.py
+index a318c957f..70e6d718d 100644
+--- a/sklearn/decomposition/dict_learning.py
++++ b/sklearn/decomposition/dict_learning.py
+@@ -127,7 +127,7 @@ def _sparse_encode(X, dictionary, gram, cov=None, algorithm='lasso_lars',
+             lasso_lars = LassoLars(alpha=alpha, fit_intercept=False,
+                                    verbose=verbose, normalize=False,
+                                    precompute=gram, fit_path=False,
+-                                   positive=positive)
++                                   positive=positive, max_iter=max_iter)
+             lasso_lars.fit(dictionary.T, X.T, Xy=cov)
+             new_code = lasso_lars.coef_
+         finally:
+@@ -277,6 +277,9 @@ def sparse_encode(X, dictionary, gram=None, cov=None, algorithm='lasso_lars',
+     sklearn.linear_model.Lasso
+     SparseCoder
+     """
++    if max_iter is None:
++        max_iter = 1000
++
+     if check_input:
+         if algorithm == 'lasso_cd':
+             dictionary = check_array(dictionary, order='C', dtype='float64')
+@@ -864,12 +867,14 @@ class SparseCodingMixin(TransformerMixin):
+     def _set_sparse_coding_params(self, n_components,
+                                   transform_algorithm='omp',
+                                   transform_n_nonzero_coefs=None,
+-                                  transform_alpha=None, split_sign=False,
++                                  transform_alpha=None, transform_max_iter=None,
++                                  split_sign=False,
+                                   n_jobs=None, positive_code=False):
+         self.n_components = n_components
+         self.transform_algorithm = transform_algorithm
+         self.transform_n_nonzero_coefs = transform_n_nonzero_coefs
+         self.transform_alpha = transform_alpha
++        self.transform_max_iter = transform_max_iter
+         self.split_sign = split_sign
+         self.n_jobs = n_jobs
+         self.positive_code = positive_code
+@@ -899,7 +904,8 @@ class SparseCodingMixin(TransformerMixin):
+         code = sparse_encode(
+             X, self.components_, algorithm=self.transform_algorithm,
+             n_nonzero_coefs=self.transform_n_nonzero_coefs,
+-            alpha=self.transform_alpha, n_jobs=self.n_jobs,
++            alpha=self.transform_alpha, max_iter=self.transform_max_iter,
++            n_jobs=self.n_jobs,
+             positive=self.positive_code)
+ 
+         if self.split_sign:
+@@ -958,6 +964,10 @@ class SparseCoder(BaseEstimator, SparseCodingMixin):
+         the reconstruction error targeted. In this case, it overrides
+         `n_nonzero_coefs`.
+ 
++    transform_max_iter : int, optional, default=None
++        Maximum number of iterations to perform if `algorithm='lasso_cd'`
++        or `lasso_lars`.
++
+     split_sign : bool, False by default
+         Whether to split the sparse feature vector into the concatenation of
+         its negative part and its positive part. This can improve the
+@@ -990,12 +1000,13 @@ class SparseCoder(BaseEstimator, SparseCodingMixin):
+     _required_parameters = ["dictionary"]
+ 
+     def __init__(self, dictionary, transform_algorithm='omp',
+-                 transform_n_nonzero_coefs=None, transform_alpha=None,
++                 transform_n_nonzero_coefs=None, transform_alpha=None, transform_max_iter=None,
+                  split_sign=False, n_jobs=None, positive_code=False):
+         self._set_sparse_coding_params(dictionary.shape[0],
+                                        transform_algorithm,
+                                        transform_n_nonzero_coefs,
+-                                       transform_alpha, split_sign, n_jobs,
++                                       transform_alpha, transform_max_iter,
++                                       split_sign, n_jobs,
+                                        positive_code)
+         self.components_ = dictionary
+ 
+@@ -1086,6 +1097,10 @@ class DictionaryLearning(BaseEstimator, SparseCodingMixin):
+         the reconstruction error targeted. In this case, it overrides
+         `n_nonzero_coefs`.
+ 
++    transform_max_iter : int, optional, default=None
++        Maximum number of iterations to perform if `algorithm='lasso_cd'`
++        or `lasso_lars`.
++
+     n_jobs : int or None, optional (default=None)
+         Number of parallel jobs to run.
+         ``None`` means 1 unless in a :obj:`joblib.parallel_backend` context.
+@@ -1150,13 +1165,15 @@ class DictionaryLearning(BaseEstimator, SparseCodingMixin):
+     def __init__(self, n_components=None, alpha=1, max_iter=1000, tol=1e-8,
+                  fit_algorithm='lars', transform_algorithm='omp',
+                  transform_n_nonzero_coefs=None, transform_alpha=None,
++                 transform_max_iter=None,
+                  n_jobs=None, code_init=None, dict_init=None, verbose=False,
+                  split_sign=False, random_state=None,
+                  positive_code=False, positive_dict=False):
+ 
+         self._set_sparse_coding_params(n_components, transform_algorithm,
+                                        transform_n_nonzero_coefs,
+-                                       transform_alpha, split_sign, n_jobs,
++                                       transform_alpha, transform_max_iter,
++                                       split_sign, n_jobs,
+                                        positive_code)
+         self.alpha = alpha
+         self.max_iter = max_iter
+@@ -1281,6 +1298,10 @@ class MiniBatchDictionaryLearning(BaseEstimator, SparseCodingMixin):
+         the reconstruction error targeted. In this case, it overrides
+         `n_nonzero_coefs`.
+ 
++    transform_max_iter : int, optional, default=None
++        Maximum number of iterations to perform if `algorithm='lasso_cd'`
++        or `lasso_lars`.
++
+     verbose : bool, optional (default: False)
+         To control the verbosity of the procedure.
+ 
+@@ -1340,12 +1361,14 @@ class MiniBatchDictionaryLearning(BaseEstimator, SparseCodingMixin):
+                  fit_algorithm='lars', n_jobs=None, batch_size=3,
+                  shuffle=True, dict_init=None, transform_algorithm='omp',
+                  transform_n_nonzero_coefs=None, transform_alpha=None,
++                 transform_max_iter=None,
+                  verbose=False, split_sign=False, random_state=None,
+                  positive_code=False, positive_dict=False):
+ 
+         self._set_sparse_coding_params(n_components, transform_algorithm,
+                                        transform_n_nonzero_coefs,
+-                                       transform_alpha, split_sign, n_jobs,
++                                       transform_alpha, transform_max_iter,
++                                       split_sign, n_jobs,
+                                        positive_code)
+         self.alpha = alpha
+         self.n_iter = n_iter

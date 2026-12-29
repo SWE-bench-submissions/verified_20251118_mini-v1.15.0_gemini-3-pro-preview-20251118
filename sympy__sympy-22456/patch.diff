@@ -1,0 +1,58 @@
+diff --git a/sympy/codegen/ast.py b/sympy/codegen/ast.py
+index a02714b174..1466aac6d1 100644
+--- a/sympy/codegen/ast.py
++++ b/sympy/codegen/ast.py
+@@ -869,6 +869,29 @@ def _construct_iterable(cls, itr):
+         return _sympify(itr)
+ 
+ 
++
++class StringAtom(Basic):
++    """ Internal Atom to hold string value for String class. """
++    is_Atom = True
++    __slots__ = ('_text',)
++
++    def __new__(cls, text):
++        obj = Basic.__new__(cls)
++        obj._text = text
++        return obj
++
++    def _hashable_content(self):
++        return (self._text,)
++
++    def __str__(self):
++        return self._text
++
++    def __repr__(self):
++        return self._text
++
++    def _sympystr(self, printer, *args, **kwargs):
++        return self._text
++
+ class String(Token):
+     """ SymPy object representing a string.
+ 
+@@ -894,9 +917,21 @@ class String(Token):
+     String('foo')
+ 
+     """
+-    __slots__ = ('text',)
+-    not_in_args = ['text']
+     is_Atom = True
++    __slots__ = ('text',)
++
++    def __new__(cls, text):
++        if isinstance(text, String):
++            return text
++        if isinstance(text, StringAtom):
++            text = text._text
++        
++        if not isinstance(text, str):
++            raise TypeError("String expects a str object")
++
++        obj = CodegenAST.__new__(cls, StringAtom(text))
++        obj.text = text
++        return obj
+ 
+     @classmethod
+     def _construct_text(cls, text):

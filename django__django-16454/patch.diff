@@ -1,0 +1,53 @@
+diff --git a/django/core/management/base.py b/django/core/management/base.py
+index abc6f79a15..83489804f9 100644
+--- a/django/core/management/base.py
++++ b/django/core/management/base.py
+@@ -71,6 +71,22 @@ class CommandParser(ArgumentParser):
+         else:
+             raise CommandError("Error: %s" % message)
+ 
++    def add_subparsers(self, **kwargs):
++        parser_class = kwargs.get("parser_class", type(self))
++        action = super().add_subparsers(**kwargs)
++        if isinstance(parser_class, type) and issubclass(parser_class, CommandParser):
++            original_add_parser = action.add_parser
++
++            def add_parser(name, **kwargs):
++                if "missing_args_message" not in kwargs:
++                    kwargs["missing_args_message"] = self.missing_args_message
++                if "called_from_command_line" not in kwargs:
++                    kwargs["called_from_command_line"] = self.called_from_command_line
++                return original_add_parser(name, **kwargs)
++
++            action.add_parser = add_parser
++        return action
++
+ 
+ def handle_default_options(options):
+     """
+diff --git a/test_none_parser_class.py b/test_none_parser_class.py
+new file mode 100644
+index 0000000000..d4707db7fb
+--- /dev/null
++++ b/test_none_parser_class.py
+@@ -0,0 +1,7 @@
++import argparse
++parser = argparse.ArgumentParser()
++try:
++    parser.add_subparsers(parser_class=None)
++    print("Success")
++except Exception as e:
++    print(f"Caught {type(e).__name__}: {e}")
+diff --git a/test_none_parser_class_add.py b/test_none_parser_class_add.py
+new file mode 100644
+index 0000000000..ec74aafe17
+--- /dev/null
++++ b/test_none_parser_class_add.py
+@@ -0,0 +1,7 @@
++import argparse
++parser = argparse.ArgumentParser()
++sp = parser.add_subparsers(parser_class=None)
++try:
++    sp.add_parser("foo")
++except Exception as e:
++    print(f"Caught {type(e).__name__}: {e}")

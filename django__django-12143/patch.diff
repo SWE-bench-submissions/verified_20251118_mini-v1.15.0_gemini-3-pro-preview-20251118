@@ -1,0 +1,52 @@
+diff --git a/django/contrib/admin/options.py b/django/contrib/admin/options.py
+index 137e6faa0f..a100f1c499 100644
+--- a/django/contrib/admin/options.py
++++ b/django/contrib/admin/options.py
+@@ -1631,7 +1631,7 @@ class ModelAdmin(BaseModelAdmin):
+ 
+     def _get_edited_object_pks(self, request, prefix):
+         """Return POST data values of list_editable primary keys."""
+-        pk_pattern = re.compile(r'{}-\d+-{}$'.format(prefix, self.model._meta.pk.name))
++        pk_pattern = re.compile(r'{}-\d+-{}$'.format(re.escape(prefix), self.model._meta.pk.name))
+         return [value for key, value in request.POST.items() if pk_pattern.match(key)]
+ 
+     def _get_list_editable_queryset(self, request, prefix):
+diff --git a/tests/admin_changelist/tests.py b/tests/admin_changelist/tests.py
+index 05490b061a..c8e0c4f189 100644
+--- a/tests/admin_changelist/tests.py
++++ b/tests/admin_changelist/tests.py
+@@ -1187,3 +1187,34 @@ class SeleniumTests(AdminSeleniumTestCase):
+             '%s #result_list tbody tr:first-child .action-select' % form_id)
+         row_selector.click()
+         self.assertEqual(selection_indicator.text, "1 of 1 selected")
++
++    def test_get_edited_object_pks_with_regex_chars_in_prefix(self):
++        a = Swallow.objects.create(origin='Swallow A', load=4, speed=1)
++        m = SwallowAdmin(Swallow, custom_site)
++
++        # Case 1: Prefix with special regex characters (e.g. '[')
++        prefix = 'form['
++        data = {
++            '{}-0-uuid'.format(prefix): str(a.pk),
++        }
++        request = self.factory.post('/', data=data)
++        # This should not crash
++        pks = m._get_edited_object_pks(request, prefix)
++        self.assertEqual(pks, [str(a.pk)])
++
++        # Case 2: Prefix with '.' which shouldn't match other chars if escaped
++        prefix = 'form.'
++        data = {
++            'formX-0-uuid': str(a.pk),  # Should NOT match 'form.'
++        }
++        request = self.factory.post('/', data=data)
++        pks = m._get_edited_object_pks(request, prefix)
++        self.assertEqual(pks, [])
++
++        # But should match literal 'form.'
++        data = {
++            'form.-0-uuid': str(a.pk),
++        }
++        request = self.factory.post('/', data=data)
++        pks = m._get_edited_object_pks(request, prefix)
++        self.assertEqual(pks, [str(a.pk)])

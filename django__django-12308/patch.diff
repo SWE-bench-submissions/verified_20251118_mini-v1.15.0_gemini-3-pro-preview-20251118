@@ -1,0 +1,53 @@
+diff --git a/django/contrib/admin/utils.py b/django/contrib/admin/utils.py
+index e4ddc8f017..0c73af8337 100644
+--- a/django/contrib/admin/utils.py
++++ b/django/contrib/admin/utils.py
+@@ -1,8 +1,10 @@
++import json
+ import datetime
+ import decimal
+ from collections import defaultdict
+ 
+ from django.core.exceptions import FieldDoesNotExist
++from django.forms.fields import InvalidJSONInput
+ from django.db import models, router
+ from django.db.models.constants import LOOKUP_SEP
+ from django.db.models.deletion import Collector
+@@ -388,6 +390,11 @@ def display_for_field(value, field, empty_value_display):
+         return _boolean_icon(value)
+     elif value is None:
+         return empty_value_display
++    elif isinstance(field, models.JSONField) and value:
++        try:
++            return value if isinstance(value, InvalidJSONInput) else json.dumps(value, ensure_ascii=False, cls=field.encoder)
++        except TypeError:
++            return display_for_value(value, empty_value_display)
+     elif isinstance(field, models.DateTimeField):
+         return formats.localize(timezone.template_localtime(value))
+     elif isinstance(field, (models.DateField, models.TimeField)):
+diff --git a/tests/admin_utils/tests.py b/tests/admin_utils/tests.py
+index 463ba9556d..d339c85f41 100644
+--- a/tests/admin_utils/tests.py
++++ b/tests/admin_utils/tests.py
+@@ -2,6 +2,7 @@ from datetime import datetime
+ from decimal import Decimal
+ 
+ from django import forms
++from django.forms.fields import InvalidJSONInput
+ from django.conf import settings
+ from django.contrib.admin import helpers
+ from django.contrib.admin.utils import (
+@@ -197,6 +198,13 @@ class UtilsTests(SimpleTestCase):
+         display_value = display_for_field(12345, models.IntegerField(), self.empty_value)
+         self.assertEqual(display_value, '12,345')
+ 
++    def test_json_display_for_field(self):
++        display_value = display_for_field({"a": "b"}, models.JSONField(), self.empty_value)
++        self.assertEqual(display_value, "{\"a\": \"b\"}")
++
++        display_value = display_for_field(InvalidJSONInput("{\"a\": \"b\""), models.JSONField(), self.empty_value)
++        self.assertEqual(display_value, "{\"a\": \"b\"")
++
+     def test_list_display_for_value(self):
+         display_value = display_for_value([1, 2, 3], self.empty_value)
+         self.assertEqual(display_value, '1, 2, 3')

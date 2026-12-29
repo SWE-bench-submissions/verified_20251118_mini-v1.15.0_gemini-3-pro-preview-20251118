@@ -1,0 +1,116 @@
+diff --git a/django/db/migrations/executor.py b/django/db/migrations/executor.py
+index 57042a8690..a366cb43d9 100644
+--- a/django/db/migrations/executor.py
++++ b/django/db/migrations/executor.py
+@@ -254,8 +254,7 @@ class MigrationExecutor:
+         if migration.replaces:
+             for app_label, name in migration.replaces:
+                 self.recorder.record_unapplied(app_label, name)
+-        else:
+-            self.recorder.record_unapplied(migration.app_label, migration.name)
++        self.recorder.record_unapplied(migration.app_label, migration.name)
+         # Report progress
+         if self.progress_callback:
+             self.progress_callback("unapply_success", migration, fake)
+diff --git a/test_app/__init__.py b/test_app/__init__.py
+new file mode 100644
+index 0000000000..e69de29bb2
+diff --git a/test_app/migrations/0001_initial.py b/test_app/migrations/0001_initial.py
+new file mode 100644
+index 0000000000..8bae74f39b
+--- /dev/null
++++ b/test_app/migrations/0001_initial.py
+@@ -0,0 +1,14 @@
++
++from django.db import migrations, models
++
++class Migration(migrations.Migration):
++    initial = True
++    dependencies = []
++    operations = [
++        migrations.CreateModel(
++            name='Model1',
++            fields=[
++                ('id', models.AutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
++            ],
++        ),
++    ]
+diff --git a/test_app/migrations/0001_squashed_0002.py b/test_app/migrations/0001_squashed_0002.py
+new file mode 100644
+index 0000000000..f87d7d22f9
+--- /dev/null
++++ b/test_app/migrations/0001_squashed_0002.py
+@@ -0,0 +1,23 @@
++
++from django.db import migrations, models
++
++class Migration(migrations.Migration):
++    replaces = [
++        ('test_app', '0001_initial'),
++        ('test_app', '0002_second'),
++    ]
++    dependencies = []
++    operations = [
++        migrations.CreateModel(
++            name='Model1',
++            fields=[
++                ('id', models.AutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
++            ],
++        ),
++        migrations.CreateModel(
++            name='Model2',
++            fields=[
++                ('id', models.AutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
++            ],
++        ),
++    ]
+diff --git a/test_app/migrations/0002_second.py b/test_app/migrations/0002_second.py
+new file mode 100644
+index 0000000000..58f95eb8a6
+--- /dev/null
++++ b/test_app/migrations/0002_second.py
+@@ -0,0 +1,15 @@
++
++from django.db import migrations, models
++
++class Migration(migrations.Migration):
++    dependencies = [
++        ('test_app', '0001_initial'),
++    ]
++    operations = [
++        migrations.CreateModel(
++            name='Model2',
++            fields=[
++                ('id', models.AutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
++            ],
++        ),
++    ]
+diff --git a/test_app/migrations/__init__.py b/test_app/migrations/__init__.py
+new file mode 100644
+index 0000000000..e69de29bb2
+diff --git a/test_app_normal/__init__.py b/test_app_normal/__init__.py
+new file mode 100644
+index 0000000000..e69de29bb2
+diff --git a/test_app_normal/migrations/0001_initial.py b/test_app_normal/migrations/0001_initial.py
+new file mode 100644
+index 0000000000..3fe19e48bb
+--- /dev/null
++++ b/test_app_normal/migrations/0001_initial.py
+@@ -0,0 +1,14 @@
++
++from django.db import migrations, models
++
++class Migration(migrations.Migration):
++    initial = True
++    dependencies = []
++    operations = [
++        migrations.CreateModel(
++            name='ModelNormal',
++            fields=[
++                ('id', models.AutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
++            ],
++        ),
++    ]
+diff --git a/test_app_normal/migrations/__init__.py b/test_app_normal/migrations/__init__.py
+new file mode 100644
+index 0000000000..e69de29bb2

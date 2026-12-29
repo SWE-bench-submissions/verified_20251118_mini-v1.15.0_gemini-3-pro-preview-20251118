@@ -1,0 +1,77 @@
+diff --git a/sympy/matrices/common.py b/sympy/matrices/common.py
+index 7ef51bc847..dbec6c68a4 100644
+--- a/sympy/matrices/common.py
++++ b/sympy/matrices/common.py
+@@ -201,7 +201,7 @@ def col_insert(self, pos, other):
+         row_insert
+         """
+         # Allows you to build a matrix even if it is null matrix
+-        if not self:
++        if self.rows == 0 and self.cols == 0:
+             return type(self)(other)
+ 
+         if pos < 0:
+@@ -438,7 +438,7 @@ def row_insert(self, pos, other):
+         """
+         from sympy.matrices import MutableMatrix
+         # Allows you to build a matrix even if it is null matrix
+-        if not self:
++        if self.rows == 0 and self.cols == 0:
+             return self._new(other)
+ 
+         if pos < 0:
+diff --git a/sympy/matrices/matrices.py b/sympy/matrices/matrices.py
+index da1d30716e..50ed545c8e 100644
+--- a/sympy/matrices/matrices.py
++++ b/sympy/matrices/matrices.py
+@@ -1708,11 +1708,10 @@ def berkowitz_minors(self):
+     def berkowitz(self):
+         from sympy.matrices import zeros
+         berk = ((1,),)
+-        if not self:
+-            return berk
+-
+         if not self.is_square:
+             raise NonSquareMatrixError()
++        if not self:
++            return berk
+ 
+         A, N = self, self.rows
+         transforms = [0] * (N - 1)
+@@ -2798,12 +2797,11 @@ def is_nilpotent(self):
+         >>> a.is_nilpotent()
+         False
+         """
+-        if not self:
+-            return True
+         if not self.is_square:
+             raise NonSquareMatrixError(
+                 "Nilpotency is valid only for square matrices")
+-        x = Dummy('x')
++        if not self:
++            return True
+         if self.charpoly(x).args[0] == x ** self.rows:
+             return True
+         return False
+diff --git a/sympy/matrices/sparse.py b/sympy/matrices/sparse.py
+index e6f36cdf35..613a63c6df 100644
+--- a/sympy/matrices/sparse.py
++++ b/sympy/matrices/sparse.py
+@@ -985,7 +985,7 @@ def col_join(self, other):
+         >>> C == A.row_insert(A.rows, Matrix(B))
+         True
+         """
+-        if not self:
++        if self.rows == 0 and self.cols == 0:
+             return type(self)(other)
+         A, B = self, other
+         if not A.cols == B.cols:
+@@ -1191,7 +1191,7 @@ def row_join(self, other):
+         >>> C == A.col_insert(A.cols, B)
+         True
+         """
+-        if not self:
++        if self.rows == 0 and self.cols == 0:
+             return type(self)(other)
+         A, B = self, other
+         if not A.rows == B.rows:

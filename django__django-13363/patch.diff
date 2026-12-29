@@ -1,0 +1,65 @@
+diff --git a/django/db/models/functions/datetime.py b/django/db/models/functions/datetime.py
+index b6594b043b..6828980733 100644
+--- a/django/db/models/functions/datetime.py
++++ b/django/db/models/functions/datetime.py
+@@ -292,7 +292,7 @@ class TruncDate(TruncBase):
+     def as_sql(self, compiler, connection):
+         # Cast to date rather than truncate to date.
+         lhs, lhs_params = compiler.compile(self.lhs)
+-        tzname = timezone.get_current_timezone_name() if settings.USE_TZ else None
++        tzname = self.get_tzname()
+         sql = connection.ops.datetime_cast_date_sql(lhs, tzname)
+         return sql, lhs_params
+ 
+@@ -305,7 +305,7 @@ class TruncTime(TruncBase):
+     def as_sql(self, compiler, connection):
+         # Cast to time rather than truncate to time.
+         lhs, lhs_params = compiler.compile(self.lhs)
+-        tzname = timezone.get_current_timezone_name() if settings.USE_TZ else None
++        tzname = self.get_tzname()
+         sql = connection.ops.datetime_cast_time_sql(lhs, tzname)
+         return sql, lhs_params
+ 
+diff --git a/tests/db_functions/datetime/test_trunc_tz_explicit.py b/tests/db_functions/datetime/test_trunc_tz_explicit.py
+new file mode 100644
+index 0000000000..d5b1f2b8fc
+--- /dev/null
++++ b/tests/db_functions/datetime/test_trunc_tz_explicit.py
+@@ -0,0 +1,37 @@
++from datetime import datetime
++import pytz
++from django.conf import settings
++from django.db.models.functions import TruncDate, TruncTime
++from django.test import TestCase, override_settings
++from django.utils import timezone
++from ..models import DTModel
++
++@override_settings(USE_TZ=True)
++class TruncDateTruncTimeTzTests(TestCase):
++    def test_trunc_date_with_timezone(self):
++        # 2020-01-01 02:00:00 UTC is 2019-12-31 21:00:00 EST
++        dt = datetime(2020, 1, 1, 2, 0, 0, tzinfo=timezone.utc)
++        DTModel.objects.create(start_datetime=dt)
++        
++        ny_tz = pytz.timezone("America/New_York")
++        
++        # Test TruncDate
++        qs = DTModel.objects.annotate(
++            truncated_date=TruncDate("start_datetime", tzinfo=ny_tz)
++        ).values("truncated_date")
++        
++        self.assertEqual(qs.first()['truncated_date'], datetime(2019, 12, 31).date())
++
++    def test_trunc_time_with_timezone(self):
++        # 2020-01-01 02:00:00 UTC is 2019-12-31 21:00:00 EST
++        dt = datetime(2020, 1, 1, 2, 0, 0, tzinfo=timezone.utc)
++        DTModel.objects.create(start_datetime=dt)
++        
++        ny_tz = pytz.timezone("America/New_York")
++        
++        # Test TruncTime
++        qs = DTModel.objects.annotate(
++            truncated_time=TruncTime("start_datetime", tzinfo=ny_tz)
++        ).values("truncated_time")
++        
++        self.assertEqual(qs.first()['truncated_time'], datetime(2019, 12, 31, 21, 0, 0).time())

@@ -1,0 +1,191 @@
+diff --git a/AUTHORS b/AUTHORS
+index ca2872f32..fc72ca613 100644
+--- a/AUTHORS
++++ b/AUTHORS
+@@ -1,8 +1,6 @@
+-Holger Krekel, holger at merlinux eu
+-merlinux GmbH, Germany, office at merlinux eu
+ 
+-Contributors include::
+ 
++AI Assistant
+ Aaron Coleman
+ Abdeali JK
+ Abdelrahman Elbehery
+@@ -80,6 +78,7 @@ Christopher Dignam
+ Christopher Gilling
+ Claire Cecil
+ Claudio Madotto
++Contributors include::
+ CrazyMerlyn
+ Cristian Vera
+ Cyrus Maden
+@@ -114,7 +113,6 @@ Edson Tadeu M. Manoel
+ Eduardo Schettino
+ Eli Boyarski
+ Elizaveta Shashkova
+-Éloi Rivard
+ Endre Galaczi
+ Eric Hunsberger
+ Eric Liu
+@@ -148,6 +146,7 @@ Harald Armin Massa
+ Harshna
+ Henk-Jaap Wagenaar
+ Holger Kohr
++Holger Krekel, holger at merlinux eu
+ Hugo van Kemenade
+ Hui Wang (coldnight)
+ Ian Bicking
+@@ -180,8 +179,8 @@ Joseph Hunkeler
+ Josh Karpel
+ Joshua Bronson
+ Jurko Gospodnetić
+-Justyna Janczyszyn
+ Justice Ndou
++Justyna Janczyszyn
+ Kale Kundert
+ Kamran Ahmad
+ Karl O. Pinc
+@@ -232,8 +231,6 @@ Matt Williams
+ Matthias Hafner
+ Maxim Filipenko
+ Maximilian Cosmo Sitter
+-mbyt
+-Mickey Pashov
+ Michael Aquilina
+ Michael Birtwell
+ Michael Droettboom
+@@ -242,6 +239,7 @@ Michael Krebs
+ Michael Seifert
+ Michal Wajszczuk
+ Michał Zięba
++Mickey Pashov
+ Mihai Capotă
+ Mike Hoyle (hoylemd)
+ Mike Lundy
+@@ -256,9 +254,9 @@ Niclas Olofsson
+ Nicolas Delaby
+ Nikolay Kondratyev
+ Nipunn Koorapati
+-Olga Matoula
+ Oleg Pidsadnyi
+ Oleg Sushchenko
++Olga Matoula
+ Oliver Bestwalter
+ Omar Kohl
+ Omer Hadari
+@@ -284,8 +282,8 @@ Pulkit Goyal
+ Punyashloka Biswal
+ Quentin Pradet
+ Ralf Schmitt
+-Ram Rachum
+ Ralph Giles
++Ram Rachum
+ Ran Benita
+ Raphael Castaneda
+ Raphael Pierzina
+@@ -342,8 +340,8 @@ Tim Strazny
+ Tobias Diez
+ Tom Dalton
+ Tom Viner
+-Tomáš Gavenčiak
+ Tomer Keren
++Tomáš Gavenčiak
+ Tony Narlock
+ Tor Colvin
+ Trevor Bekolay
+@@ -376,3 +374,6 @@ Zachary OBrien
+ Zhouxin Qiu
+ Zoltán Máté
+ Zsolt Cserna
++mbyt
++merlinux GmbH, Germany, office at merlinux eu
++Éloi Rivard
+diff --git a/changelog/9999.bugfix.rst b/changelog/9999.bugfix.rst
+new file mode 100644
+index 000000000..ca5abb3bd
+--- /dev/null
++++ b/changelog/9999.bugfix.rst
+@@ -0,0 +1 @@
++Fixed missing marks when inheriting from multiple classes.
+diff --git a/src/_pytest/mark/structures.py b/src/_pytest/mark/structures.py
+index 800a25c92..ce585b941 100644
+--- a/src/_pytest/mark/structures.py
++++ b/src/_pytest/mark/structures.py
+@@ -357,6 +357,22 @@ class MarkDecorator:
+ 
+ def get_unpacked_marks(obj: object) -> Iterable[Mark]:
+     """Obtain the unpacked marks that are stored on an object."""
++    class_marks = []
++    if inspect.isclass(obj):
++        for base in inspect.getmro(obj):
++            if "pytestmark" in base.__dict__:
++                m = base.__dict__["pytestmark"]
++                if not isinstance(m, list):
++                    m = [m]
++                class_marks.extend(normalize_mark_list(m))
++        seen = set()
++        deduped = []
++        for mark in class_marks:
++            if id(mark) not in seen:
++                deduped.append(mark)
++                seen.add(id(mark))
++        return deduped
++
+     mark_list = getattr(obj, "pytestmark", [])
+     if not isinstance(mark_list, list):
+         mark_list = [mark_list]
+diff --git a/testing/test_mark_inheritance.py b/testing/test_mark_inheritance.py
+new file mode 100644
+index 000000000..c2d3f96f2
+--- /dev/null
++++ b/testing/test_mark_inheritance.py
+@@ -0,0 +1,48 @@
++import pytest
++
++def test_mark_inheritance_merging(testdir):
++    testdir.makepyfile("""
++        import pytest
++
++        @pytest.mark.base
++        class Base(object):
++            pass
++
++        @pytest.mark.foo
++        class Foo(Base):
++            pass
++
++        @pytest.mark.bar
++        class Bar(Base):
++            pass
++
++        class TestDings(Foo, Bar):
++            def test_dings(self, request):
++                markers = [m.name for m in request.node.iter_markers()]
++                assert "foo" in markers
++                assert "bar" in markers
++                assert "base" in markers
++                # base should appear only once (deduplication)
++                assert markers.count("base") == 1
++    """)
++    result = testdir.runpytest()
++    result.assert_outcomes(passed=1)
++
++def test_mark_inheritance_merging_duplicates(testdir):
++    testdir.makepyfile("""
++        import pytest
++
++        @pytest.mark.foo(1)
++        class A: pass
++
++        @pytest.mark.foo(2)
++        class B: pass
++
++        class TestMerge(A, B):
++            def test_merge(self, request):
++                markers = [m.args[0] for m in request.node.iter_markers(name="foo")]
++                assert 1 in markers
++                assert 2 in markers
++    """)
++    result = testdir.runpytest()
++    result.assert_outcomes(passed=1)

@@ -1,0 +1,70 @@
+diff --git a/django/db/migrations/operations/models.py b/django/db/migrations/operations/models.py
+index 967a91fdc8..534a31c332 100644
+--- a/django/db/migrations/operations/models.py
++++ b/django/db/migrations/operations/models.py
+@@ -862,6 +862,29 @@ class AddIndex(IndexOperation):
+         return "%s_%s" % (self.model_name_lower, self.index.name.lower())
+ 
+ 
++    def reduce(self, operation, app_label):
++        if (
++            isinstance(operation, RemoveIndex)
++            and self.model_name_lower == operation.model_name_lower
++            and self.index.name == operation.name
++        ):
++            return []
++        if (
++            isinstance(operation, RenameIndex)
++            and self.model_name_lower == operation.model_name_lower
++            and self.index.name == operation.old_name
++        ):
++            _, args, kwargs = self.index.deconstruct()
++            kwargs["name"] = operation.new_name
++            new_index = self.index.__class__(*args, **kwargs)
++            return [
++                AddIndex(
++                    self.model_name,
++                    new_index,
++                )
++            ]
++        return super().reduce(operation, app_label)
++
+ class RemoveIndex(IndexOperation):
+     """Remove an index from a model."""
+ 
+diff --git a/tests/migrations/test_optimizer.py b/tests/migrations/test_optimizer.py
+index 8cd4c67fbd..298fcc3f27 100644
+--- a/tests/migrations/test_optimizer.py
++++ b/tests/migrations/test_optimizer.py
+@@ -1158,3 +1158,31 @@ class OptimizerTests(SimpleTestCase):
+                 ),
+             ]
+         )
++
++    def test_add_remove_index(self):
++        """
++        AddIndex and RemoveIndex should collapse into nothing.
++        """
++        index = models.Index(fields=["name"], name="test_idx")
++        self.assertOptimizesTo(
++            [
++                migrations.AddIndex("Foo", index),
++                migrations.RemoveIndex("Foo", "test_idx"),
++            ],
++            [],
++        )
++
++    def test_add_rename_index(self):
++        """
++        AddIndex and RenameIndex should collapse into AddIndex.
++        """
++        index = models.Index(fields=["name"], name="test_idx")
++        self.assertOptimizesTo(
++            [
++                migrations.AddIndex("Foo", index),
++                migrations.RenameIndex("Foo", old_name="test_idx", new_name="new_idx"),
++            ],
++            [
++                migrations.AddIndex("Foo", models.Index(fields=["name"], name="new_idx")),
++            ],
++        )

@@ -1,0 +1,31 @@
+diff --git a/requests/utils.py b/requests/utils.py
+index 1c2ae4e0..49128207 100644
+--- a/requests/utils.py
++++ b/requests/utils.py
+@@ -988,12 +988,22 @@ def get_auth_from_url(url):
+ 
+     :rtype: (str,str)
+     """
+-    parsed = urlparse(url)
++    parsed = parse_url(url)
+ 
+     try:
+-        auth = (unquote(parsed.username), unquote(parsed.password))
+-    except (AttributeError, TypeError):
+-        auth = ('', '')
++        auth = parsed.auth
++    except AttributeError:
++        auth = None
++
++    if not auth:
++        return ('', '')
++
++    parts = auth.split(':', 1)
++
++    if len(parts) == 2:
++        return (unquote(parts[0]), unquote(parts[1]))
++
++    return ('', '')
+ 
+     return auth
+ 

@@ -1,0 +1,17 @@
+diff --git a/sympy/matrices/matrices.py b/sympy/matrices/matrices.py
+index 97cde62e26..2db84f7987 100644
+--- a/sympy/matrices/matrices.py
++++ b/sympy/matrices/matrices.py
+@@ -178,7 +178,11 @@ def _eval_det_bareiss(self):
+         def _find_pivot(l):
+             for pos,val in enumerate(l):
+                 if val:
+-                    return (pos, val, None, None)
++                    if val.is_zero is False:
++                        return (pos, val, None, None)
++                    sval = cancel(val)
++                    if not sval.is_zero:
++                        return (pos, sval, None, None)
+             return (None, None, None, None)
+ 
+ 

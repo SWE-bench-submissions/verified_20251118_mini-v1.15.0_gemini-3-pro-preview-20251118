@@ -1,0 +1,69 @@
+diff --git a/django/core/management/__init__.py b/django/core/management/__init__.py
+index 5f2e64761e..dbf6716c52 100644
+--- a/django/core/management/__init__.py
++++ b/django/core/management/__init__.py
+@@ -132,10 +132,28 @@ def call_command(command_name, *args, **options):
+     parser_actions = list(get_actions(parser))
+     # Any required arguments which are passed in via **options must be passed
+     # to parse_args().
+-    parse_args += [
+-        '{}={}'.format(min(opt.option_strings), arg_options[opt.dest])
+-        for opt in parser_actions if opt.required and opt.dest in options
+-    ]
++    mutually_exclusive_required_options = {}
++    def _get_mutually_exclusive_required_options(parser):
++        for opt in parser._actions:
++            if isinstance(opt, _SubParsersAction):
++                for sub_opt in opt.choices.values():
++                    _get_mutually_exclusive_required_options(sub_opt)
++        for group in parser._mutually_exclusive_groups:
++            if group.required:
++                for action in group._group_actions:
++                    mutually_exclusive_required_options[action.dest] = action
++    _get_mutually_exclusive_required_options(parser)
++    for opt in parser_actions:
++        if (
++            opt.dest in options and
++            (opt.required or opt.dest in mutually_exclusive_required_options)
++        ):
++            opt_value = arg_options[opt.dest]
++            if opt.nargs == 0:
++                if opt_value == opt.const:
++                    parse_args.append(min(opt.option_strings))
++            elif opt_value is not None:
++                parse_args.append('{}={}'.format(min(opt.option_strings), opt_value))
+     defaults = parser.parse_args(args=parse_args)
+     defaults = dict(defaults._get_kwargs(), **arg_options)
+     # Raise an error if any unknown options were passed.
+diff --git a/test_required_flag.py b/test_required_flag.py
+new file mode 100644
+index 0000000000..a973e48d01
+--- /dev/null
++++ b/test_required_flag.py
+@@ -0,0 +1,26 @@
++import sys
++import argparse
++import django
++from django.conf import settings
++from django.core.management import call_command, BaseCommand
++
++if not settings.configured:
++    settings.configure(INSTALLED_APPS=['django.contrib.contenttypes'])
++    django.setup()
++
++class Command(BaseCommand):
++    def add_arguments(self, parser):
++        # A required flag
++        parser.add_argument('--flag', action='store_true', required=True, dest='flag')
++
++    def handle(self, *args, **options):
++        print("Command options:", options)
++
++cmd = Command()
++
++print("\nTesting required flag...")
++try:
++    call_command(cmd, flag=True)
++    print("SUCCESS: Command ran")
++except Exception as e:
++    print("FAIL:", e)

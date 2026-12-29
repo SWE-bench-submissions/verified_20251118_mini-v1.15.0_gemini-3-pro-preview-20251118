@@ -1,0 +1,39 @@
+diff --git a/django/db/models/sql/query.py b/django/db/models/sql/query.py
+index b99f03cd88..ba8fd98be0 100644
+--- a/django/db/models/sql/query.py
++++ b/django/db/models/sql/query.py
+@@ -1338,7 +1338,7 @@ class Query(BaseExpression):
+             if isinstance(child, Node):
+                 child_clause, needed_inner = self._add_q(
+                     child, used_aliases, branch_negated,
+-                    current_negated, allow_joins, split_subq)
++                    current_negated, allow_joins, split_subq, simple_col=simple_col)
+                 joinpromoter.add_votes(needed_inner)
+             else:
+                 child_clause, needed_inner = self.build_filter(
+diff --git a/tests/constraints/tests.py b/tests/constraints/tests.py
+index b7aeb1e7f0..efad5ad86d 100644
+--- a/tests/constraints/tests.py
++++ b/tests/constraints/tests.py
+@@ -66,6 +66,21 @@ class CheckConstraintTests(TestCase):
+         self.assertEqual(path, 'django.db.models.CheckConstraint')
+         self.assertEqual(args, ())
+         self.assertEqual(kwargs, {'check': check, 'name': name})
++    def test_multilvl_check_constraint_sql(self):
++        constraint = models.CheckConstraint(
++            check=models.Q(price__gt=10, discounted_price__lt=5) | models.Q(price__lt=0),
++            name='price_constraint',
++        )
++        editor = connection.schema_editor()
++        sql = constraint._get_check_sql(Product, editor)
++        
++        # The table name "constraints_product" should not appear in the SQL
++        table_name = Product._meta.db_table
++        self.assertNotIn(table_name, sql)
++        # Columns should be present
++        self.assertIn(connection.ops.quote_name('price'), sql)
++        self.assertIn(connection.ops.quote_name('discounted_price'), sql)
++
+ 
+     @skipUnlessDBFeature('supports_table_check_constraints')
+     def test_database_constraint(self):

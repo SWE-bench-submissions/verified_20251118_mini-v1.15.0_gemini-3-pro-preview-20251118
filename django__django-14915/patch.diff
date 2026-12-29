@@ -1,0 +1,39 @@
+diff --git a/django/forms/models.py b/django/forms/models.py
+index 5dcf923c12..7effb202e3 100644
+--- a/django/forms/models.py
++++ b/django/forms/models.py
+@@ -1166,6 +1166,9 @@ class ModelChoiceIteratorValue:
+     def __str__(self):
+         return str(self.value)
+ 
++    def __hash__(self):
++        return hash(self.value)
++
+     def __eq__(self, other):
+         if isinstance(other, ModelChoiceIteratorValue):
+             other = other.value
+diff --git a/tests/model_forms/test_modelchoicefield.py b/tests/model_forms/test_modelchoicefield.py
+index 2a0c05d803..f6d82a8132 100644
+--- a/tests/model_forms/test_modelchoicefield.py
++++ b/tests/model_forms/test_modelchoicefield.py
+@@ -373,3 +373,20 @@ class ModelChoiceFieldTests(TestCase):
+         )
+         with self.assertNumQueries(2):
+             template.render(Context({'form': CategoriesForm()}))
++
++    def test_model_choice_iterator_value_hashable(self):
++        """
++        ModelChoiceIteratorValue is hashable and can be used as a dictionary key.
++        """
++        field = forms.ModelChoiceField(Category.objects.all())
++        iterator = iter(field.choices)
++        next(iterator)  # Skip empty label
++        value, label = next(iterator)
++
++        # Ensure it is hashable
++        self.assertEqual(hash(value), hash(value.value))
++
++        # Ensure it can be used as a dict key
++        d = {value: 'test'}
++        self.assertEqual(d[value], 'test')
++        self.assertEqual(d[value.value], 'test')

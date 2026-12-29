@@ -1,0 +1,29 @@
+diff --git a/sklearn/ensemble/_iforest.py b/sklearn/ensemble/_iforest.py
+index 4d6c1c3f0..a91221b21 100644
+--- a/sklearn/ensemble/_iforest.py
++++ b/sklearn/ensemble/_iforest.py
+@@ -345,7 +345,23 @@ class IsolationForest(OutlierMixin, BaseBagging):
+             return self
+ 
+         # else, define offset_ wrt contamination parameter
+-        self.offset_ = np.percentile(self.score_samples(X), 100.0 * self.contamination)
++        # To avoid a warning when X is a DataFrame and contamination is not "auto",
++        # we compute the score samples directly instead of calling self.score_samples(X).
++        # self.score_samples(X) would call _validate_data(X, reset=False) which
++        # would warn that X (now a numpy array) does not have valid feature names
++        # while the estimator was fitted with feature names.
++        if issparse(X):
++            X_score = X.tocsr()
++        else:
++            X_score = X
++
++        if X_score.dtype != np.float32:
++            X_score = X_score.astype(np.float32)
++
++        self.offset_ = np.percentile(
++            -self._compute_chunked_score_samples(X_score),
++            100.0 * self.contamination
++        )
+ 
+         return self
+ 

@@ -1,0 +1,97 @@
+diff --git a/sklearn/impute/_iterative.py b/sklearn/impute/_iterative.py
+index 1d918bc0c..272db8167 100644
+--- a/sklearn/impute/_iterative.py
++++ b/sklearn/impute/_iterative.py
+@@ -116,6 +116,12 @@ class IterativeImputer(_BaseImputer):
+             default='mean'
+         Which strategy to use to initialize the missing values. Same as the
+         `strategy` parameter in :class:`~sklearn.impute.SimpleImputer`.
++    fill_value : str or numerical value, default=None
++        When `initial_strategy="constant"`, `fill_value` is used to replace all
++        occurrences of missing_values. For string or object data types,
++        `fill_value` must be a string. If `None`, `fill_value` will be 0 when
++        imputing numerical data and "missing_value" for strings or object data
++        types.
+ 
+     imputation_order : {'ascending', 'descending', 'roman', 'arabic', \
+             'random'}, default='ascending'
+@@ -281,6 +287,7 @@ class IterativeImputer(_BaseImputer):
+         "initial_strategy": [
+             StrOptions({"mean", "median", "most_frequent", "constant"})
+         ],
++        "fill_value": "no_validation",
+         "imputation_order": [
+             StrOptions({"ascending", "descending", "roman", "arabic", "random"})
+         ],
+@@ -301,6 +308,7 @@ class IterativeImputer(_BaseImputer):
+         tol=1e-3,
+         n_nearest_features=None,
+         initial_strategy="mean",
++        fill_value=None,
+         imputation_order="ascending",
+         skip_complete=False,
+         min_value=-np.inf,
+@@ -321,6 +329,7 @@ class IterativeImputer(_BaseImputer):
+         self.max_iter = max_iter
+         self.tol = tol
+         self.n_nearest_features = n_nearest_features
++        self.fill_value = fill_value
+         self.initial_strategy = initial_strategy
+         self.imputation_order = imputation_order
+         self.skip_complete = skip_complete
+@@ -613,6 +622,7 @@ class IterativeImputer(_BaseImputer):
+             self.initial_imputer_ = SimpleImputer(
+                 missing_values=self.missing_values,
+                 strategy=self.initial_strategy,
++                fill_value=self.fill_value,
+                 keep_empty_features=self.keep_empty_features,
+             )
+             X_filled = self.initial_imputer_.fit_transform(X)
+diff --git a/sklearn/impute/tests/test_impute.py b/sklearn/impute/tests/test_impute.py
+index 86553effa..ab50a1d71 100644
+--- a/sklearn/impute/tests/test_impute.py
++++ b/sklearn/impute/tests/test_impute.py
+@@ -1691,3 +1691,43 @@ def test_simple_imputer_keep_empty_features(strategy, array_type, keep_empty_fea
+             assert_array_equal(constant_feature, 0)
+         else:
+             assert X_imputed.shape == (X.shape[0], X.shape[1] - 1)
++
++def test_iterative_imputer_fill_value():
++    # Test that fill_value is used when initial_strategy="constant"
++    X = np.array([[1, 2], [3, np.nan], [np.nan, 6]])
++    fill_val = 999
++    
++    imputer = IterativeImputer(
++        initial_strategy="constant", 
++        fill_value=fill_val, 
++        max_iter=0,
++        add_indicator=False
++    )
++    
++    X_imputed = imputer.fit_transform(X)
++    
++    expected = np.array([[1, 2], [3, fill_val], [fill_val, 6]])
++    assert_array_equal(X_imputed, expected)
++
++    # Test with np.nan as fill_value
++    fill_val = np.nan
++    imputer = IterativeImputer(
++        initial_strategy="constant", 
++        fill_value=fill_val, 
++        max_iter=0,
++        add_indicator=False
++    )
++    X_imputed = imputer.fit_transform(X)
++    expected = np.array([[1, 2], [3, np.nan], [np.nan, 6]])
++    assert_allclose(X_imputed, expected, equal_nan=True)
++
++    # Test that fill_value is ignored when strategy is not constant
++    fill_val = 999
++    imputer = IterativeImputer(
++        initial_strategy="mean", 
++        fill_value=fill_val, 
++        max_iter=0,
++        add_indicator=False
++    )
++    X_imputed = imputer.fit_transform(X)
++    assert not np.any(X_imputed == 999)

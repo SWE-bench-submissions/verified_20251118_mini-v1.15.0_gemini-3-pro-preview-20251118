@@ -1,0 +1,33 @@
+diff --git a/django/contrib/staticfiles/storage.py b/django/contrib/staticfiles/storage.py
+index f957a667b2..720767aa9e 100644
+--- a/django/contrib/staticfiles/storage.py
++++ b/django/contrib/staticfiles/storage.py
+@@ -261,6 +261,7 @@ class HashedFilesMixin:
+ 
+         paths = {path: paths[path] for path in adjustable_paths}
+ 
++        substitutions = False
+         for i in range(self.max_post_process_passes):
+             substitutions = False
+             for name, hashed_name, processed, subst in self._post_process(paths, adjustable_paths, hashed_files):
+diff --git a/tests/staticfiles_tests/test_storage.py b/tests/staticfiles_tests/test_storage.py
+index db655f2453..72a695c385 100644
+--- a/tests/staticfiles_tests/test_storage.py
++++ b/tests/staticfiles_tests/test_storage.py
+@@ -635,3 +635,16 @@ class TestCollectionHashedFilesCache(CollectionTestCase):
+                 content = relfile.read()
+                 self.assertIn(b'foo.57a5cb9ba68d.png', content)
+                 self.assertIn(b'xyz.57a5cb9ba68d.png', content)
++
++class CustomManifestStorageMaxPostProcessPasses0(storage.ManifestStaticFilesStorage):
++    max_post_process_passes = 0
++
++
++@override_settings(
++    STATICFILES_STORAGE='staticfiles_tests.test_storage.CustomManifestStorageMaxPostProcessPasses0',
++)
++class TestCollectionManifestStorageMaxPostProcessPasses(CollectionTestCase):
++    def test_collectstatic(self):
++        # CollectionTestCase runs collectstatic in setUp.
++        # If this test runs without error, the fix works.
++        pass

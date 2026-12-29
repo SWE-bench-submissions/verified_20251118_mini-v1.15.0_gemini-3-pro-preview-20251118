@@ -1,0 +1,28 @@
+diff --git a/sklearn/base.py b/sklearn/base.py
+index 56ffb18bf..34998270c 100644
+--- a/sklearn/base.py
++++ b/sklearn/base.py
+@@ -48,7 +48,7 @@ def clone(estimator, safe=True):
+     # XXX: not handling dictionaries
+     if estimator_type in (list, tuple, set, frozenset):
+         return estimator_type([clone(e, safe=safe) for e in estimator])
+-    elif not hasattr(estimator, 'get_params'):
++    elif not hasattr(estimator, 'get_params') or isinstance(estimator, type):
+         if not safe:
+             return copy.deepcopy(estimator)
+         else:
+diff --git a/sklearn/tests/test_base.py b/sklearn/tests/test_base.py
+index ebcb38925..bd4e75646 100644
+--- a/sklearn/tests/test_base.py
++++ b/sklearn/tests/test_base.py
+@@ -442,3 +442,10 @@ def test_pickling_works_when_getstate_is_overwritten_in_the_child_class():
+     estimator_restored = pickle.loads(serialized)
+     assert_equal(estimator_restored.attribute_pickled, 5)
+     assert_equal(estimator_restored._attribute_not_pickled, None)
++
++def test_clone_estimator_types():
++    # Check that clone works for parameters that are estimator types.
++    from sklearn.preprocessing import StandardScaler
++    clf = MyEstimator(empty=StandardScaler)
++    clf2 = clone(clf)
++    assert clf.empty is clf2.empty

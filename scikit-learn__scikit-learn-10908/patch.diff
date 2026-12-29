@@ -1,0 +1,59 @@
+diff --git a/sklearn/feature_extraction/tests/test_text.py b/sklearn/feature_extraction/tests/test_text.py
+index 22fbd3f17..904ca9d6b 100644
+--- a/sklearn/feature_extraction/tests/test_text.py
++++ b/sklearn/feature_extraction/tests/test_text.py
+@@ -1,4 +1,5 @@
+ from __future__ import unicode_literals
++from sklearn.exceptions import NotFittedError
+ import warnings
+ 
+ from sklearn.feature_extraction.text import strip_tags
+@@ -1019,3 +1020,24 @@ def test_vectorizers_invalid_ngram_range(vec):
+     if isinstance(vec, HashingVectorizer):
+         assert_raise_message(
+             ValueError, message, vec.transform, ["good news everyone"])
++
++def test_count_vectorizer_get_feature_names_with_vocabulary():
++    # Test that get_feature_names works when vocabulary is provided
++    # even if fit hasn't been called.
++    vocabulary = ['and', 'document', 'first', 'is', 'one', 'second', 'the', 'third', 'this']
++    vectorizer = CountVectorizer(vocabulary=vocabulary)
++    
++    # Should not raise NotFittedError
++    feature_names = vectorizer.get_feature_names()
++    assert_equal(feature_names, sorted(vocabulary))
++    
++    # Also test inverse_transform
++    X = vectorizer.transform(['This is the first document.'])
++    terms = vectorizer.inverse_transform(X)
++    assert_equal(len(terms), 1)
++    assert_true('document' in terms[0])
++
++    # Test that it still raises NotFittedError if no vocabulary provided
++    vectorizer = CountVectorizer()
++    assert_raises(NotFittedError, vectorizer.get_feature_names)
++    assert_raises(NotFittedError, vectorizer.inverse_transform, X)
+diff --git a/sklearn/feature_extraction/text.py b/sklearn/feature_extraction/text.py
+index 9b1ebd632..066970096 100644
+--- a/sklearn/feature_extraction/text.py
++++ b/sklearn/feature_extraction/text.py
+@@ -973,6 +973,9 @@ class CountVectorizer(BaseEstimator, VectorizerMixin):
+         X_inv : list of arrays, len = n_samples
+             List of arrays of terms.
+         """
++        if not hasattr(self, "vocabulary_"):
++            self._validate_vocabulary()
++
+         self._check_vocabulary()
+ 
+         if sp.issparse(X):
+@@ -993,6 +996,9 @@ class CountVectorizer(BaseEstimator, VectorizerMixin):
+ 
+     def get_feature_names(self):
+         """Array mapping from feature integer indices to feature name"""
++        if not hasattr(self, "vocabulary_"):
++            self._validate_vocabulary()
++
+         self._check_vocabulary()
+ 
+         return [t for t, i in sorted(six.iteritems(self.vocabulary_),

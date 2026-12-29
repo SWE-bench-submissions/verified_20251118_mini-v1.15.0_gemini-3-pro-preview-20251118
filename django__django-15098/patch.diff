@@ -1,0 +1,13 @@
+diff --git a/django/utils/translation/trans_real.py b/django/utils/translation/trans_real.py
+index 7dcc77b46c..4cd92a41d9 100644
+--- a/django/utils/translation/trans_real.py
++++ b/django/utils/translation/trans_real.py
+@@ -43,7 +43,7 @@ language_code_re = _lazy_re_compile(
+     re.IGNORECASE
+ )
+ 
+-language_code_prefix_re = _lazy_re_compile(r'^/(\w+([@-]\w+)?)(/|$)')
++language_code_prefix_re = _lazy_re_compile(r'^/((?:\w{2,3}(?:[@-]\w{4})?(?:[@-]\w{2}|[@-]\d{3})?(?:(?:[@-]\w{5,8}|[@-]\d\w{3}))*))(/|$)')
+ 
+ 
+ @receiver(setting_changed)

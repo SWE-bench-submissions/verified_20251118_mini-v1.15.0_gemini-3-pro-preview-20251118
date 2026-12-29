@@ -1,0 +1,14 @@
+diff --git a/django/db/models/fields/__init__.py b/django/db/models/fields/__init__.py
+index caa03665ea..e88dc4b8c0 100644
+--- a/django/db/models/fields/__init__.py
++++ b/django/db/models/fields/__init__.py
+@@ -1768,6 +1768,9 @@ class IntegerField(Field):
+         value = super().get_prep_value(value)
+         if value is None:
+             return None
++        from django.db.models import Model
++        if isinstance(value, Model):
++            value = value.pk
+         try:
+             return int(value)
+         except (TypeError, ValueError) as e:
